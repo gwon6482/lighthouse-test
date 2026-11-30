@@ -52,7 +52,7 @@ import { weekDateRange, weekOfDate } from '@/modules/career-design/composables/u
 import { usePlanBoard } from '../composables/usePlanBoard'
 import { parseDateKey, toDateKey } from '../composables/useWeeklySchedule'
 import { progressUpToWeek } from '../lib/planBoard'
-import { restDaysOf } from '../lib/restDay'
+import { dayTally, restDaysOf } from '../lib/restDay'
 
 interface Row {
   weekStart: string; weekEnd: string; weekNo: number | null
@@ -77,7 +77,8 @@ const paceTitle = (k: string) => paceByKey(k)?.title ?? k
 // 결산을 건너뛴 주 — 결산 화면(useWeekReview)과 같은 규칙으로 그 주 7일의 기록을 센다
 function computedRow(weekNo: number, weekStart: string, weekEnd: string): Row {
   const pl = plan.value!
-  let planned = 0, done = 0, fullDays = 0, workDays = 0
+  let planned = 0, done = 0
+  const tallyDays: { key: string; planned: number; done: number }[] = []
   const d = parseDateKey(weekStart)!
   for (let i = 0; toDateKey(d) <= weekEnd && i < 14; i++, d.setDate(d.getDate() + 1)) { // 1주차는 7~13일
     const key = toDateKey(d)
@@ -85,8 +86,11 @@ function computedRow(weekNo: number, weekStart: string, weekEnd: string): Row {
     const items = board.itemsOn(d)
     const n = items.filter((it) => board.itemDone(it, key)).length
     planned += items.length; done += n
-    if (items.length) { workDays++; if (n >= items.length) fullDays++ }
+    tallyDays.push({ key, planned: items.length, done: n })
   }
+  // '다 해낸 날'은 결산 화면과 같은 함수(R6 — 쉬어 간 날 · 지나간 날 바꾸기 날을 같게 센다)
+  const restDays = restDaysOf(board.schedules.value.find((s) => s.weekStart === weekStart))
+  const { fullDays, workDays } = dayTally(tallyDays, restDays)
   const upTo = (w: number) => progressUpToWeek(pl.projects, pl.timeline, w, board.isItemDone)
   return {
     weekStart, weekEnd, weekNo,
@@ -94,7 +98,7 @@ function computedRow(weekNo: number, weekStart: string, weekEnd: string): Row {
     progressBefore: upTo(weekNo - 1), progressAfter: upTo(weekNo),
     fullDays, workDays, review: null,
     // 결산을 건너뛴 주는 그 주 일정 문서의 쉬어 간 날로(#107)
-    restExcluded: restDaysOf(board.schedules.value.find((s) => s.weekStart === weekStart)).length > 0,
+    restExcluded: restDays.length > 0,
   }
 }
 

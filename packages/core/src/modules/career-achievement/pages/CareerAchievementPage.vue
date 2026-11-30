@@ -94,6 +94,8 @@
         <!-- 오늘을 쉬어 간 날로 했다(#107) — 옮긴·건너뛴 줄 + 쉬기 취소(components/RestDayCard) -->
         <RestDayCard v-if="restToday" :rest="rest" />
         <p v-else-if="!todayTotal" class="ah-today__empty"><AppIcon name="ui-free" /> 오늘은 쉬어 가는 날이에요</p>
+        <!-- 쉬어 가기를 쓴 날은 축하 그림 없이 '남은 할 일을 모두 마쳤어요'(2026-11-30 LHT-057 R1 — 쉬기가 축하로 가는 지름길로 읽히지 않게) -->
+        <p v-else-if="!pending.length && restUsedToday" class="ah-today__empty ah-today__empty--done"><AppIcon name="ui-check" /> {{ REST_COPY.restDoneEmpty }}</p>
         <p v-else-if="!pending.length" class="ah-today__empty ah-today__empty--done"><AppIcon name="ui-celebrate" /> 오늘 할 일을 모두 마쳤어요</p>
 
         <ul v-if="pending.length" class="ah-list">
@@ -324,6 +326,7 @@ import { recordPath } from '../lib/recordLog'
 import RestDayCard from '../components/RestDayCard.vue'
 import RestDayFooter from '../components/RestDayFooter.vue'
 import { useRestDay } from '../composables/useRestDay'
+import { REST_COPY } from '../lib/restCopy'
 
 const router = useRouter()
 const goRoadmap = () => router.push({ name: 'Career Achievement Roadmap' })
@@ -341,7 +344,7 @@ const {
   pullAhead, startAhead,
   routineWeekCount, measureDue, saveRecord, endedRoutines, markAsked, decideEnded,
   routineFocusable, startRoutine, routineRecorded, freeSession, startFree, todayFree, routineOf,
-  recordOf, undoPreview, undoProject, undoRoutine, restToday,
+  recordOf, undoPreview, undoProject, undoRoutine, restToday, restUsedToday,
 } = board
 const rest = useRestDay(board)   // '오늘 하루는 쉴래요'(#107)
 const endSheet = computed(() => (loading.value ? null : endedRoutines.value[0] ?? null))

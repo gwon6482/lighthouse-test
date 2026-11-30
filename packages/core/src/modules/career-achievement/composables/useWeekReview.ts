@@ -22,7 +22,8 @@ import { allItemsDone, examAfterChange, examDateOf, type ExamSlot } from '@/modu
 import { datedFlips, datedSpanOf, newFlips, type DatedFlip } from '@/modules/career-design/lib/projectDates'
 import { useCurriculumCompletion } from './useCurriculumCompletion'
 import { useAuthStore } from '@/shared/stores/auth'
-import { isRestDay, restDaysOf, restHeadline } from '../lib/restDay'
+import { isRestDay, restDaysOf, dayTally, REVIEW_CALC } from '../lib/restDay'
+import { REST_COPY } from '../lib/restCopy'
 import { useRestReview } from './useRestDay'
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
@@ -130,8 +131,10 @@ export function useWeekReview() {
   const planned = computed(() => days.value.reduce((n, x) => n + x.planned, 0))
   const done = computed(() => days.value.reduce((n, x) => n + x.done, 0))
   const percent = computed(() => (planned.value ? Math.round((done.value / planned.value) * 100) : 0))
-  const fullDays = computed(() => days.value.filter((x) => x.state === 'all').length)
-  const workDays = computed(() => days.value.filter((x) => x.planned > 0).length)
+  // '다 해낸 날'(R6 · 2026-11-30 LHT-057) — 쉰 칸을 뺀 뒤 칸이 남은 날이 분모, 지나간 날 바꾸기 날은 빼고 센다(lib/restDay dayTally — 모아보기와 같은 함수)
+  const tally = computed(() => dayTally(days.value.map((x) => ({ ...x, before: x.state === 'before' })), restWeek.value))
+  const fullDays = computed(() => tally.value.fullDays)
+  const workDays = computed(() => tally.value.workDays)
   const weekEntries = computed(() => {
     void entries.value
     const r = range.value
@@ -143,13 +146,12 @@ export function useWeekReview() {
   // '쌓은 시간' 아래 한 줄 — 둘 이상일 때만('프로젝트 5시간 40분 · 루틴 1시간 58분 · 바로 집중 42분')
   const minutesSplit = computed(() => minutesSplitLine(minutesBy.value))
   const photos = computed(() => weekEntries.value.filter((e) => e.photoUrl).length)
-  // 쉬어 간 날이 있는 주는 등급 문장 대신 사실 문장(진로상담 ◇C — '월요일은 쉬어 가고, 4일을 해냈어요'). 해낸 날 0일이면 null → 아래 지금 글
-  const restHead = computed(() => restHeadline(rest.restDays.value.map((r) => r.date), fullDays.value))
+  // 쉬어 간 주도 쉬지 않은 주와 같은 등급 문장(2026-11-30 LHT-057 ⚑10-가 — 쉬어 간 칸을 뺀 달성률로 고른다).
+  // 쉬어 간 날은 요일 줄 아래 한 줄로 따로 밝힌다(rest.line). 맨 위 등급은 '이번 주도 끝까지 해냈어요!'(R3)
   const headline = computed(() => {
-    if (restHead.value) return restHead.value
     const p = percent.value
     if (!planned.value) return '쉬어 간 한 주였어요'
-    if (p >= 90) return '완벽에 가까운 한 주였어요!'
+    if (p >= 90) return REST_COPY.weekTop
     if (p >= 70) return '꾸준히 잘 해냈어요'
     if (p >= 40) return '바쁜 중에도 이어 갔어요'
     return '다음 주에 다시 시작해요'
@@ -494,6 +496,7 @@ export function useWeekReview() {
         minutes: minutes.value, photos: photos.value, streak: board.streak.value,
         progressBefore: beforePercent.value, progressAfter: progress.value.percent, gainItems: weekGain.value.count,
         ...rest.stats.value,   // 쉬어 간 날(#107) — restDays·restSkipped·restMoved·restMovedDone·restLate
+        calc: REVIEW_CALC,     // 계산 판(◇I) — 서버가 모르면 버린다(옛 서버). stats.streak 은 '결산을 마친 순간 값'
       },
     })
     reviewState(pl.planId, r.weekStart).markDone()
@@ -510,7 +513,7 @@ export function useWeekReview() {
     finishReview,
     range, weekNo, rangeLabel, totalWeeks,
     days, planned, done, percent, fullDays, workDays, minutes, minutesSplit, photos, headline,
-    weekGain, beforePercent, rest, restHead,
+    weekGain, beforePercent, rest,
     weeklyHours, paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, currentEnd,
     nextDays,
     periodCards, periodChanges, periodPreview,

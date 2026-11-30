@@ -15,7 +15,7 @@ import {
   type WeeklySchedule, type WeeklyScheduleItem,
 } from './useWeeklySchedule'
 import {
-  planPhase, planDayNumber, dDayLabel, overallProgress, streakCount, reviewBadge,
+  planPhase, planDayNumber, dDayLabel, overallProgress, streakRun, milestoneDue, reviewBadge,
   todayMessage, journeyHeadline, categoryColor, roadmapStops,
 } from '../lib/planBoard'
 import { useFocusSessions } from './useFocusSessions'
@@ -27,7 +27,7 @@ import type { RoutineRecord } from '@/modules/career-design/types/career-design'
 import { homePullAhead, type AheadCandidate } from '../lib/pullAhead'
 import { useRecordUndo } from './useRecordUndo'
 import { countWeekSlots, meaningfulWeekTitle, mdRange, weekWordOf } from '../lib/weekGoal'
-import { isRestDay, restDaysOf } from '../lib/restDay'
+import { isRestDay, restDaysOf, streakItems } from '../lib/restDay'
 
 export interface PreviewLine { name: string; color: string }
 export interface DayPreview { key: string; dow: string; md: string; weekend: boolean; lines: PreviewLine[]; more: number; rest: boolean }
@@ -79,6 +79,9 @@ export function usePlanBoard() {
   }
   // 오늘을 쉬어 간 날로 했나(2026-11-30 #107 — 화면 연결은 useRestDay)
   const restToday = computed(() => isRestDay(restDaysOf(scheduleFor(todayKey.value)), todayKey.value))
+  // 그날 쉬어 가기(하루 쉬기)를 썼나 — 홈 인사(R1)·기념 문장 미루기(R2)가 쓴다
+  const restUsedOn = (key: string) => isRestDay(restDaysOf(scheduleFor(key)), key)
+  const restUsedToday = computed(() => restUsedOn(todayKey.value))
   const projectOf = (id: string) => plan.value?.projects.find((x) => x.id === id)
   const routineOf = (id: string) => plan.value?.routines.find((x) => x.id === id)
   const itemDone = (it: WeeklyScheduleItem, key: string) =>
@@ -204,13 +207,21 @@ export function usePlanBoard() {
   }
 
   // ── ① 지표 ──
-  const streak = computed(() => {
+  // 연속 달성(2026-11-30 LHT-057 ⚑11) — 지난 날의 쉬어 가기로 옮겨 온 칸은 그날 끝냈을 때만 센다(lib/restDay streakItems).
+  // 홈 지표 · 하루 쉬기 시트 · 결산 타일과 stats.streak · 완료 취소 판(streakAfter)이 이 한 셈을 쓴다
+  // skip — 완료 취소 판: 오늘 그 일을 끝내지 않은 것으로 센다
+  function runOf(skip?: (it: WeeklyScheduleItem, key: string) => boolean) {
     const pl = plan.value
-    if (!pl) return 0
-    return streakCount(today.value, pl.startDate,
-      (d) => itemsOn(d).length,
-      (d) => { const k = toDateKey(d); return itemsOn(d).filter((it) => itemDone(it, k)).length })
-  })
+    if (!pl) return { count: 0, since: null, days: [] as string[] }
+    const dayItems = (d: Date) => { const k = toDateKey(d); return { k, items: streakItems(itemsOn(d), k, todayKey.value, (it) => itemDone(it, k)) } }
+    return streakRun(today.value, pl.startDate,
+      (d) => dayItems(d).items.length,
+      (d) => { const { k, items } = dayItems(d); return items.filter((it) => itemDone(it, k) && !(skip && skip(it, k))).length })
+  }
+  const run = computed(() => runOf())
+  const streak = computed(() => run.value.count)
+  /** 지금 연속 달성이 센 가장 이른 날(결산 '연속 달성은 이어졌어요' ◇H) */
+  const streakSince = computed(() => run.value.since)
   const progress = computed(() => overallProgress(plan.value?.projects ?? [], isItemDone))
   const dDay = computed(() => plan.value ? dDayLabel(plan.value.endDate, today.value) : '-')
 
@@ -219,6 +230,7 @@ export function usePlanBoard() {
   const headline = computed(() => journeyHeadline(plan.value?.targetJob ?? '', phase.value, dayNumber.value))
   const message = computed(() => todayMessage({
     phase: phase.value, startDate: plan.value?.startDate ?? '', total: todayTotal.value, done: todayDone.value, rest: restToday.value,
+    restUsed: restUsedToday.value, milestone: milestoneDue(run.value, todayKey.value, restUsedOn),
   }))
 
   // ── ③ 앞으로 3일 미리 보기(체크 없음). 머리는 요일 + 날짜(사용자: '내일·모레·글피' 말고)
@@ -404,11 +416,7 @@ export function usePlanBoard() {
     const tick = itemType === 'project' ? recUndo.undoTicks(id, todayKey.value) : null
     const doneToday = itemType === 'routine' ? ach.isRoutineDone(id) : ach.isProjectDone(id)
     const without = (pid: string, w: number, i: number) => !(tick && pid === projectId && w === tick.week && tick.idx.includes(i)) && isItemDone(pid, w, i)
-    const streakAfter = pl
-      ? streakCount(today.value, pl.startDate,
-        (d) => itemsOn(d).length,
-        (d) => { const k = toDateKey(d); return itemsOn(d).filter((it) => itemDone(it, k) && !(k === todayKey.value && it.itemType === itemType && it.itemId === id)).length })
-      : 0
+    const streakAfter = pl ? runOf((it, k) => k === todayKey.value && it.itemType === itemType && it.itemId === id).count : 0
     const g = itemType === 'project' ? weekGoals.value.find((x) => x.project.id === projectId && !x.period) : undefined
     const gTicks = g && tick && tick.week === g.weekIdx ? tick.idx.length : 0
     return {
@@ -464,7 +472,7 @@ export function usePlanBoard() {
 
   return {
     loading, plan, phase, today, todayKey, load,
-    streak, progress, dDay,
+    streak, streakSince, progress, dDay,
     userName, headline, message, todayTotal, todayDone,
     previews,
     todayProjects, todayRoutines, todayFocus, startProject, toggleRoutine, toggleProject, periodToday,
@@ -482,6 +490,6 @@ export function usePlanBoard() {
     // 끝낸 줄(#101)
     recordOf, undoPreview, undoProject, undoRoutine,
     // 쉬어 가기(#107) — useRestDay 가 받아 둔 일정을 읽고 고친다
-    schedules, scheduleFor, restToday, focus,
+    schedules, scheduleFor, restToday, restUsedOn, restUsedToday, focus,
   }
 }

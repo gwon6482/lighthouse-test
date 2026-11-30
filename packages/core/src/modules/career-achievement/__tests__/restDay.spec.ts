@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   restPlan, withRestDay, undoRest, restRowLabel, restDayCountLabel, restDoneLabel, restLine, nearExam, restStats, lateCandidates,
-  restPassedLabel, restNotes, restHeadline, restLimitLabel, restNthLabel, REST_NOTE_EXAM, REST_NOTE_PERIOD,
+  restPassedLabel, restNotes, restLimitLabel, restNthLabel, REST_NOTE_EXAM, REST_NOTE_PERIOD,
   restLeft, isRestDay, restNote, restFromNote, REST_PER_WEEK, type RestItem, type RestDay, type RestProject,
 } from '../lib/restDay'
 import { rebuildWeekItems } from '../lib/scheduleRebuild'
@@ -226,7 +226,7 @@ describe('시트 · 결산', () => {
       { key: WED, planned: 3, done: 1, state: 'part' }, { key: THU, planned: 3, done: 0, state: 'none' },
     ]
     expect(lateCandidates(days, [{ date: WED, moved: [], skipped: [], kept: 1 }], THU)).toEqual([MON])
-    expect(restLine([THU, MON])).toBe('월·목요일은 쉬어 갔어요')
+    expect(restLine([THU, MON])).toBe('월요일·목요일은 쉬어 갔어요')   // 진로상담 9(2026-11-30 LHT-057)
     expect(restLine([MON])).toBe('월요일은 쉬어 갔어요')
     expect(isRestDay([{ date: MON, moved: [], skipped: [], kept: 0 }], MON)).toBe(true)
   })
@@ -234,10 +234,10 @@ describe('시트 · 결산', () => {
   it('16. 결산 통계 — 시안 예시', () => {
     const today: RestDay = base(uxWeek(), MON).day
     const done = new Set([`figma|${WED}`, `ui|${TUE}`])
-    const doneAfter = (id: string, from: string, to: string) => WEEK.some((d) => d > from && d <= to && done.has(`${id}|${d}`))
-    expect(restStats([today], SUN, doneAfter)).toEqual({ restDays: 1, restSkipped: 1, restMoved: 2, restMovedDone: 2, restLate: 0 })
+    const movedDone = (id: string, to: string) => done.has(`${id}|${to}`)   // D1 — 최종 to 날에 끝냄
+    expect(restStats([today], movedDone)).toEqual({ restDays: 1, restSkipped: 1, restMoved: 2, restMovedDone: 2, restLate: 0 })
     const late = base(uxWeek(), MON, { late: true }).day
-    expect(restStats([late], SUN, doneAfter)).toEqual({ restDays: 1, restSkipped: 3, restMoved: 0, restMovedDone: 0, restLate: 1 })
+    expect(restStats([late], movedDone)).toEqual({ restDays: 1, restSkipped: 3, restMoved: 0, restMovedDone: 0, restLate: 1 })
   })
 })
 
@@ -284,10 +284,5 @@ describe('사용성 QA · 진로상담 2차(11-30)', () => {
     expect(restNthLabel(2, 0)).toBe('이번이 2번째')
   })
 
-  it('◇C 결산 큰 글 — 쉬어 간 날이 있으면 사실 문장, 해낸 날 0일이면 null', () => {
-    expect(restHeadline([MON], 4)).toBe('월요일은 쉬어 가고, 4일을 해냈어요')
-    expect(restHeadline([TUE, MON], 3)).toBe('월·화요일은 쉬어 가고, 3일을 해냈어요')
-    expect(restHeadline([MON], 0)).toBeNull()
-    expect(restHeadline([], 5)).toBeNull()
-  })
+  // ◇C 결산 큰 글의 사실 문장(restHeadline)은 2026-11-30 LHT-057 ⚑10-가로 지웠다 — restPrinciples.spec.ts
 })

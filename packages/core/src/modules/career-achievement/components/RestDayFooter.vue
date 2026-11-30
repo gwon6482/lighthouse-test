@@ -32,7 +32,8 @@
     </ul>
     <p v-for="n in rest.sheetNotes.value" :key="n" class="rds__note">{{ n }}</p>
     <div class="rds__nums">
-      <div v-if="rest.streakSame.value"><span>연속 달성</span><b>{{ streak }}일 그대로</b></div>
+      <!-- 안도 줄(2026-11-30 LHT-057 ⚑12) — 끝낸 칸이 없으면 'N일 그대로', 있으면 '끊기지 않아요'(오르는 숫자는 쓰지 않는다). 연속 달성 0이면 숨김(D7) -->
+      <div v-if="streak > 0"><span>{{ REST_COPY.dayStreakLeft }}</span><b>{{ rest.streakSame.value ? REST_COPY.dayStreakSame(streak) : REST_COPY.streakKept }}</b></div>
       <!-- '한 주에 2번까지 · 이번이 1번째'(사용성 QA 6 — '2번 중 1번째'가 '지금까지 1번'으로도 읽혔다) -->
       <div><span>{{ restLimitLabel(weekWord) }}</span><b>{{ restNthLabel(rest.nth.value) }}</b></div>
     </div>
@@ -48,6 +49,7 @@ import { showToast } from '@/shared/composables/useAppToast'
 import { COPY } from '@/modules/career-design/lib/examDateRules'
 import { mdLabel } from '@/modules/career-design/lib/examDate'
 import { restLimitLabel, restNthLabel } from '../lib/restDay'
+import { REST_COPY } from '../lib/restCopy'
 import type { useRestDay } from '../composables/useRestDay'
 
 const props = defineProps<{ rest: ReturnType<typeof useRestDay>; streak: number; weekWord: string }>()

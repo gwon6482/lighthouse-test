@@ -14,9 +14,10 @@ import { ROUTINE_COLOR, ROUTINE_TINT } from './usePlanBoard'
 import { uid } from '@/shared/utils/uid'
 import {
   REST_PER_WEEK, nearExam, restDaysOf, restPlan, undoRest, withRestDay, restRowLabel, restDayCountLabel, restDoneLabel, restPassedLabel, restNotes,
-  isRestDay, lateCandidates, restLeft, restLine, restStats, addDaysKey,
+  isRestDay, lateCandidates, restLeft, restLine, restStats, streakKeptThrough,
   type RestItem, type RestProject, type RestWhy,
 } from '../lib/restDay'
+import { aheadFromNote } from '../lib/pullAhead'
 
 type Board = ReturnType<typeof usePlanBoard>
 
@@ -97,7 +98,10 @@ export function useRestDay(board: Board) {
     const pl = plan.value
     return pl ? nearExam(pl.projects.map((p) => ({ name: p.name, date: examDateOf(p) })), todayKey.value) : null
   })
-  /** 연속 달성이 그대로인가 — 끝낸 칸이 있으면(일부 하고 쉼) 오늘이 '다 한 날'이 돼 하루 늘어난다. 그때는 그 줄을 보이지 않는다(보상처럼 읽히지 않게) */
+  /**
+   * 연속 달성이 그대로인가 — 끝낸 칸이 없으면 그날 칸이 모두 빠져 건너뛴다('11일 그대로').
+   * 끝낸 칸이 있으면(일부 하고 쉼) 오늘이 '다 한 날'이 되지만 숫자는 쓰지 않고 '끊기지 않아요'(2026-11-30 LHT-057 ⚑12 · 원칙 3)
+   */
   const streakSame = computed(() => (preview.value?.kept ?? 0) === 0)
   const nth = computed(() => used.value + 1)
 
@@ -222,15 +226,17 @@ export function useRestReview(board: Board, range: Ref<{ weekStart: string; week
     return true
   }
 
-  /** 결산 통계 칸 5개 — 옮긴 칸은 쉬어 간 날 뒤 ~ 주 끝 안에 완료 기록이 있으면 '마침' */
-  const stats = computed(() => {
-    const r = range.value
-    if (!r) return { restDays: 0, restSkipped: 0, restMoved: 0, restMovedDone: 0, restLate: 0 }
-    return restStats(restDays.value, r.weekEnd, (itemId, from, to) => {
-      for (let d = addDaysKey(from, 1); d <= to; d = addDaysKey(d, 1)) if (board.isProjectDone(itemId, d)) return true
-      return false
-    })
-  })
+  /**
+   * 옮긴 칸을 마쳤나(D1 · 데이터 평가 1) — 최종 to 날에 그 칸을 끝냄. 미리 하기로 당겨 끝낸 칸('ahead:<to>')도 마침.
+   * 예전엔 쉰 날 뒤 ~ 주 끝에 그 프로젝트를 한 번이라도 끝내면 마침이라 원래 칸만 해도 세졌다
+   */
+  const movedDone = (itemId: string, to: string) =>
+    board.isProjectDone(itemId, to)
+    || (schedule.value?.items ?? []).some((x) => x.itemType === 'project' && x.itemId === itemId && aheadFromNote(x.note) === to && board.isProjectDone(itemId, x.date))
+  /** 결산 통계 칸 5개 */
+  const stats = computed(() => restStats(restDays.value, movedDone))
+  /** '연속 달성은 이어졌어요'(◇H) — 지금 연속 달성이 그 주의 가장 이른 쉬어 간 날을 지나 이어졌을 때만 */
+  const streakKept = computed(() => streakKeptThrough(board.streak.value, board.streakSince.value, dates.value))
 
-  return { restDays, isOff, line, excluded, lateDays, left, used, leftOn, saveLate, stats }
+  return { restDays, isOff, line, excluded, lateDays, left, used, leftOn, saveLate, stats, streakKept, movedDone }
 }

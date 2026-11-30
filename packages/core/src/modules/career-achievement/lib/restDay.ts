@@ -9,7 +9,9 @@
 // - 루틴·과정 칸 → 옮기지 않고 그날 칸만 뺀다(why 'routine' · 'period')
 // - 계획에서 빠진 일(지운 프로젝트·루틴)의 칸은 오늘 할 일 수에 들지 않는다 — 그날 칸에서 조용히 뺀다(연속 달성이 할 수 없는 칸으로 끊기지 않게)
 // - 한 주 REST_PER_WEEK 번(오늘 쉬기와 지나간 날 바꾸기를 합쳐서). 횟수는 앱이 본다(서버는 모양만)
-// - 연속 달성·이번 주 목표·예상 완료일의 계산은 고치지 않는다 — 칸을 옮기고 비우는 것만으로 따라온다
+// - 이번 주 목표·예상 완료일의 계산은 고치지 않는다 — 칸을 옮기고 비우는 것만으로 따라온다
+// - 연속 달성(2026-11-30 LHT-057 ⚑11): 지난 날을 셀 때 쉬어 가기로 옮겨 온 칸('rest:')은 그날 끝냈을 때만 센다(streakItems).
+//   원칙 2 — 쉰 칸은 빼고 그날을 본다. 남은 칸이 없는 날은 건너뛴다(D2)
 // 법률 조건(2026-11-30): 화면 글에 건강을 떠올리게 하는 말을 쓰지 않는다 · 쉰 횟수로 상태를 짐작하는 글을 만들지 않는다
 
 export const REST_PER_WEEK = 2   // ⚑7 · ⚑12
@@ -204,19 +206,52 @@ export function restNotes(lines: { why?: RestWhy; exam?: boolean }[]): string[] 
 /** 한 주 횟수(QA 6) — 왼쪽 '한 주에 2번까지'(첫 주면 '첫 주에 2번까지'), 오른쪽 '이번이 1번째'('이번이 1·2번째') */
 export const restLimitLabel = (weekWord: string) => `${weekWord === '첫 주' ? '첫 주' : '한 주'}에 ${REST_PER_WEEK}번까지`
 export const restNthLabel = (from: number, count = 1) => `이번이 ${Array.from({ length: Math.max(1, count) }, (_, i) => from + i).join('·')}번째`
-/** 주간결산 한 줄 — '월요일은 쉬어 갔어요' · '월·목요일은 쉬어 갔어요' */
+/** 주간결산 한 줄 — '월요일은 쉬어 갔어요' · '월요일·목요일은 쉬어 갔어요'(진로상담 9) */
 export function restLine(dates: string[]): string {
   if (!dates.length) return ''
-  return `${restDowWord(dates)}은 쉬어 갔어요`
+  return `${[...new Set(dates)].sort().map((d) => `${dowOfKey(d)}요일`).join('·')}은 쉬어 갔어요`
 }
-const restDowWord = (dates: string[]) => `${[...dates].sort().map(dowOfKey).join('·')}요일`
+// 큰 글의 사실 문장(restHeadline — '월요일은 쉬어 가고, 4일을 해냈어요')은 2026-11-30 LHT-057 ⚑10-가로 지웠다.
+// 쉬어 간 주도 쉬지 않은 주와 같은 등급 문장을 쓴다(useWeekReview headline)
+
+// ── 연속 달성 · 다 해낸 날(2026-11-30 LHT-057 — 두 쉬기에 같은 원칙) ──
 /**
- * 주간결산 큰 글(진로상담 ◇C) — 쉬어 간 날이 있는 주는 등급 문장 대신 사실 문장 '월요일은 쉬어 가고, 4일을 해냈어요'.
- * 해낸 날이 0일이면 null(지금 글을 쓴다). 미리 쉰 주·지나간 날을 바꾼 주 같은 규칙
+ * 연속 달성에 넘길 그날 칸(⚑11-가 · D3). 오늘과 그 뒤는 그대로(오늘 할 일 수·인사·고리와 같은 셈).
+ * 지난 날은 쉬어 가기로 옮겨 온 칸 가운데 못 한 것을 뺀다 — 옮겨 간 날에 그 칸을 못 해도 그날을 끊지 않는다.
+ * 그날 칸이 모두 옮겨 온 칸이면 모두 끝냈을 때만 세고, 아니면 빈 날(건너뜀)로 본다(데이터 평가 4(b))
  */
-export function restHeadline(dates: string[], fullDays: number): string | null {
-  if (!dates.length || fullDays <= 0) return null
-  return `${restDowWord(dates)}은 쉬어 가고, ${fullDays}일을 해냈어요`
+export function streakItems<T extends { note?: string | null }>(items: T[], dateKey: string, todayKey: string, isDone: (it: T) => boolean): T[] {
+  if (dateKey >= todayKey) return items
+  const movedIn = items.filter((it) => restFromNote(it.note))
+  if (!movedIn.length) return items
+  if (movedIn.length === items.length) return items.every(isDone) ? items : []
+  return items.filter((it) => !restFromNote(it.note) || isDone(it))
+}
+/**
+ * 결산·모아보기의 '다 해낸 날'(R6 · 데이터 평가 2) — 한 함수를 함께 쓴다.
+ * 쉰 칸을 뺀 뒤 칸이 1개 이상 남은 날이 분모(workDays), 그 칸을 모두 끝낸 날이 분자(fullDays).
+ * 지나간 날 바꾸기(late) 날은 분모·분자에서 모두 빼고 restLate 로 따로 센다. 계획 시작 전(before) 날은 세지 않는다
+ * 예: 저녁에 하루 쉬기(일부 함) 5/5 · 하나 쉬기 5/5 · 아침에 하루 쉬기 4/4 · 지나간 날 바꾸기 4/4
+ */
+export function dayTally(days: { key: string; planned: number; done: number; before?: boolean }[], restDays: RestDay[]) {
+  const late = new Set(restDays.filter((r) => r.late).map((r) => r.date))
+  let fullDays = 0; let workDays = 0; let restLate = 0
+  for (const d of days) {
+    if (d.before) continue
+    if (late.has(d.key)) { restLate += 1; continue }
+    if (d.planned <= 0) continue
+    workDays += 1
+    if (d.done >= d.planned) fullDays += 1
+  }
+  return { fullDays, workDays, restLate }
+}
+/**
+ * 결산 '연속 달성은 이어졌어요'(◇H) — 지금 연속 달성이 그 주의 가장 이른 쉬어 간 날을 지나 이어졌나.
+ * since = 연속 달성이 센 가장 이른 날(planBoard streakRun)
+ */
+export function streakKeptThrough(streak: number, since: string | null, restDates: string[]): boolean {
+  if (streak <= 0 || !since || !restDates.length) return false
+  return since <= [...restDates].sort()[0]!
 }
 
 /** 시트 맨 위 시험 줄(⚑10) — 오늘부터 EXAM_NEAR_DAYS 일 안의 가장 가까운 시험 하나. 없으면 null */
@@ -236,14 +271,38 @@ export function lateCandidates(days: { key: string; planned: number; done: numbe
   return days.filter((d) => d.key < todayKey && d.state !== 'before' && d.planned > d.done && !isRestDay(restDays, d.key)).map((d) => d.key)
 }
 
-/** 결산 통계 칸 5개(서버 WeeklyReview.stats) — doneAfter(itemId, from, weekEnd): 그 칸을 from 뒤 ~ 주 끝 안에 끝냈나 */
-export function restStats(restDays: RestDay[], weekEnd: string, doneAfter: (itemId: string, from: string, to: string) => boolean) {
+/**
+ * 옮긴 칸의 최종 자리(데이터 평가 4(g)) — 옮겨 간 날에 그 칸을 또 쉬었으면 이어진 순서를 따라간다.
+ * 거기서 건너뛰었으면 null(최종 결과 = 건너뜀). withRestDay 가 앞 기록의 to 를 고쳐 두지만, 옛 기록·다른 목록(restItems)도 같은 길로 본다
+ */
+export function finalTo(restDays: { date: string; moved: RestMoved[]; skipped: { itemType: string; itemId: string }[] }[], itemId: string, to: string): string | null {
+  let cur = to
+  for (let i = 0; i < 14; i += 1) {
+    const r = restDays.find((x) => x.date === cur)
+    if (!r) return cur
+    const m = r.moved.find((x) => x.itemId === itemId)
+    if (m && m.to !== cur) { cur = m.to; continue }
+    if (r.skipped.some((x) => x.itemType === 'project' && x.itemId === itemId)) return null
+    return cur
+  }
+  return cur
+}
+
+/**
+ * 결산 통계 칸 5개(서버 WeeklyReview.stats).
+ * 옮긴 칸 마침(restMovedDone, D1 · 데이터 평가 1) = 최종 to 날에 그 칸을 끝냄(미리 하기로 당겨 끝낸 'ahead:<to>' 포함) — movedDone(itemId, to).
+ * ⚠️ 2026-11-30(v0.1.59)부터 이 정의를 바꾸기 전까지 저장된 restMovedDone 은 옛 정의(쉰 날 뒤 ~ 주 끝에 한 번이라도 끝냄)다 —
+ *    stats.calc 가 없거나 1이면 옛 정의(◇I, 데이터 평가 5)
+ */
+export function restStats(restDays: RestDay[], movedDone: (itemId: string, to: string) => boolean) {
   let restSkipped = 0; let restMoved = 0; let restMovedDone = 0; let restLate = 0
   for (const r of restDays) {
     restSkipped += r.skipped.length
     restMoved += r.moved.length
-    restMovedDone += r.moved.filter((m) => doneAfter(m.itemId, r.date, weekEnd)).length
+    restMovedDone += r.moved.filter((m) => { const t = finalTo(restDays, m.itemId, m.to); return !!t && movedDone(m.itemId, t) }).length
     if (r.late) restLate += 1
   }
   return { restDays: restDays.length, restSkipped, restMoved, restMovedDone, restLate }
 }
+/** 결산 계산 판(◇I · D4) — 2 = 연속 달성 ⚑11 · 다 해낸 날 R6 · 옮긴 칸 마침 D1(2026-11-30 LHT-057). 서버 stats.calc 에 저장(없으면 1) */
+export const REVIEW_CALC = 2

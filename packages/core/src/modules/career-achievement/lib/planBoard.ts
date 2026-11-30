@@ -5,6 +5,7 @@ import { weekEntriesOf } from '@/modules/career-design/composables/useProjectCur
 import { projectEndWeek, projectStartWeek, weekOfDate, weekDateRange } from '@/modules/career-design/composables/usePlanTimeline'
 import { PART } from '@/modules/career-design/lib/examPace'
 import { projectDatesOf } from '@/modules/career-design/lib/projectDates'
+import { REST_COPY } from './restCopy'
 
 // 분류 색·라벨 — ⚠️ 같은 표가 여러 화면에 복제돼 있다(실무경험 추가 때 18곳). 새 화면은 여기 것을 쓴다
 export const CATEGORY_META: Record<ProjectCategory, { label: string; color: string }> = {
@@ -108,25 +109,59 @@ export function progressUpToWeek(
 
 // 연속 달성 — 오늘부터 거슬러 올라가며 '계획된 일을 다 한 날'을 센다.
 // 할 일 없는 날은 건너뛴다(끊지도 늘리지도 않음). 오늘은 아직 안 끝났어도 끊지 않는다.
-export function streakCount(
+// 쉬어 가기로 옮겨 온 칸(지난 날)을 빼고 넘기는 것은 부르는 쪽이 한다(lib/restDay.ts streakItems — 2026-11-30 LHT-057 ⚑11).
+// days = 센 날(최근 → 옛날, 'YYYY-MM-DD'), since = 센 날 가운데 가장 이른 날(0이면 null — 결산 '연속 달성은 이어졌어요' ◇H)
+export interface StreakRun { count: number; since: string | null; days: string[] }
+export function streakRun(
   today: Date, startDate: string,
   planned: (d: Date) => number, done: (d: Date) => number,
-): number {
+): StreakRun {
   const start = parsePlanDate(startDate)
-  if (!start) return 0
+  if (!start) return { count: 0, since: null, days: [] }
   const cursor = midnight(today)
-  let streak = 0
+  const days: string[] = []
   let isToday = true
   while (cursor.getTime() >= start.getTime()) {
     const p = planned(cursor)
     if (p > 0) {
-      if (done(cursor) >= p) streak++
+      if (done(cursor) >= p) days.push(dayKey(cursor))
       else if (!isToday) break
     }
     isToday = false
     cursor.setDate(cursor.getDate() - 1)
   }
-  return streak
+  return { count: days.length, since: days[days.length - 1] ?? null, days }
+}
+export function streakCount(
+  today: Date, startDate: string,
+  planned: (d: Date) => number, done: (d: Date) => number,
+): number {
+  return streakRun(today, startDate, planned, done).count
+}
+
+// ── 연속 달성 기념일(2026-11-30 LHT-057 ⚑9 · 진로상담 2) — 근거 없는 정책 판단(데이터 평가 9: 걸음 0 운영 12주 뒤 다시 본다) ──
+export const STREAK_MILESTONES = [7, 14, 30, 50, 100] as const
+/** 7·14·30·50·100, 그 뒤 100마다 */
+export const isStreakMilestone = (n: number) => (STREAK_MILESTONES as readonly number[]).includes(n) || (n > 100 && n % 100 === 0)
+/** n 이하에서 가장 큰 기념일(없으면 null) */
+export function lastMilestone(n: number): number | null {
+  if (n >= 200) return Math.floor(n / 100) * 100
+  const m = [...STREAK_MILESTONES].reverse().find((x) => x <= n)
+  return m ?? null
+}
+/**
+ * 오늘 홈 인사에 기념 문장을 띄울까 — 띄우면 오늘 수(N), 아니면 null. 기기에 아무것도 적지 않고 계산만 한다.
+ * - 오늘 칸을 모두 끝냈다(오늘이 센 날) · 오늘 쉬어 가기를 쓰지 않았다
+ * - 가장 최근 기념일 M ≤ N 이고, M에 닿은 날부터 어제까지 센 날이 모두 쉬어 가기를 쓴 날이다
+ *   (M = N 이면 바로 오늘. 쉬어 간 날에 닿아 못 띄웠으면 다음 '쉬지 않고 다 한 날'에 띄운다 — R2)
+ * 기념일을 미리 알리는 글은 쓰지 않는다(진로상담 2)
+ */
+export function milestoneDue(run: StreakRun, todayKey: string, restUsed: (key: string) => boolean): number | null {
+  if (!run.count || run.days[0] !== todayKey || restUsed(todayKey)) return null
+  const m = lastMilestone(run.count)
+  if (!m) return null
+  for (let i = 1; i <= run.count - m; i += 1) if (!restUsed(run.days[i]!)) return null
+  return run.count
 }
 
 // ⑤ 결산 배지 — 결산 요일까지 남은 날. 요일이 없거나 계획 중이 아니면 null
@@ -148,7 +183,9 @@ export function reviewBadge(
 
 // ② 오늘 상태 문장 — 응원형, 놓친 일을 탓하지 않는다(사용자 결정)
 // rest — 오늘을 쉬어 간 날로 했다(2026-11-30 #107 '오늘 하루는 쉴래요')
-export function todayMessage(o: { phase: PlanPhase; startDate: string; total: number; done: number; rest?: boolean }): string {
+// restUsed — 오늘 쉬어 가기(하루·할 일 하나)를 썼다: 다 끝내도 '남은 할 일을 마쳤어요'(R1 — 쉬기가 축하로 가는 지름길로 읽히지 않게)
+// milestone — 기념 문장을 띄울 날이면 그 수(milestoneDue)
+export function todayMessage(o: { phase: PlanPhase; startDate: string; total: number; done: number; rest?: boolean; restUsed?: boolean; milestone?: number | null }): string {
   if (o.phase === 'finished') return '계획을 모두 마쳤어요!'
   if (o.phase === 'before') {
     const s = parsePlanDate(o.startDate)
@@ -156,7 +193,11 @@ export function todayMessage(o: { phase: PlanPhase; startDate: string; total: nu
   }
   if (o.rest) return '오늘은 쉬어 가기로 했어요'
   if (o.total === 0) return '오늘은 쉬어 가는 날이에요'
-  if (o.done >= o.total) return '오늘도 해냈어요!'
+  if (o.done >= o.total) {
+    if (o.restUsed) return REST_COPY.restDoneMessage
+    if (o.milestone) return REST_COPY.milestone(o.milestone)
+    return '오늘도 해냈어요!'
+  }
   if (o.done === 0) return `오늘 할 일 ${o.total}개, 시작해 볼까요?`
   return `${o.total - o.done}개만 더 하면 돼요!`
 }

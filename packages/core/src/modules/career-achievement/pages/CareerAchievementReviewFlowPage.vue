@@ -56,9 +56,9 @@
           </li>
         </ul>
         <!-- 쉬어 간 날(#107) — '월요일은 쉬어 갔어요' · 못 한 지난 날이 있으면 바꾸기(⚑9) -->
-        <!-- 큰 글이 '월요일은 쉬어 가고, …'(사실 문장)이면 이 줄은 뺀다(진로상담 ◇C) -->
-        <div v-if="(rest.line.value && !restHead) || rest.lateDays.value.length" class="wv-rest">
-          <p v-if="rest.line.value && !restHead" class="wv-rest__line">{{ rest.line.value }}</p>
+        <!-- 큰 글과 상관없이 늘 보인다. 연속 달성이 그 주의 쉬어 간 날을 지나 이어졌으면 ' · 연속 달성은 이어졌어요'(2026-11-30 LHT-057 ⚑12 · ◇H) -->
+        <div v-if="rest.line.value || rest.lateDays.value.length" class="wv-rest">
+          <p v-if="rest.line.value" class="wv-rest__line">{{ rest.line.value }}<template v-if="rest.streakKept.value"> · {{ REST_COPY.streakKeptLine }}</template></p>
           <button v-if="rest.lateDays.value.length" type="button" class="wv-rest__link" @click="openLate">쉬어 간 날이 있었나요?</button>
         </div>
         <div class="wv-stats">
@@ -222,6 +222,7 @@ import { parsePlanDate, daysBetween } from '../lib/planBoard'
 import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { showToast } from '@/shared/composables/useAppToast'
 import { restLimitLabel, restNthLabel, dowOfKey } from '../lib/restDay'
+import { REST_COPY } from '../lib/restCopy'
 
 const route = useRoute()
 const router = useRouter()
@@ -234,7 +235,7 @@ const {
   paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, nextDays, finishReview, currentEnd,
   periodCards, periodChanges, periodPreview,
   routineCards,
-  examsPassed, examLateIfPace, rest, restHead,
+  examsPassed, examLateIfPace, rest,
 } = useWeekReview()
 // 지나간 날 바꾸기(#107 ⚑9) — 네모 체크박스(여럿 고름), 남은 횟수만큼
 const lateOpen = ref(false)
