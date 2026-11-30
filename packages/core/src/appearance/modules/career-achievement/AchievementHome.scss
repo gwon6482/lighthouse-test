@@ -349,6 +349,8 @@ $ah-overlap: 40px;
 .ah-add {
   padding: $space-sm $space-lg 0;
   &--roadmap { padding: $space-lg $space-lg $space-xl; }
+  // 새 프로젝트 · 새 루틴 둘(LHT-008)
+  &--two { display: flex; gap: $space-sm; .ah-add__btn { flex: 1; min-width: 0; white-space: nowrap; } }
   &__btn {
     width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
     padding: 13px; border: 1.5px dashed $color-border-strong; border-radius: $radius-md; background: $color-surface;

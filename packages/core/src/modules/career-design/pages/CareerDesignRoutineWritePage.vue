@@ -1,9 +1,9 @@
 <template>
   <div class="cd-rt-write">
     <CdYellowHeader
-      :title="editingRoutineId ? '루틴 수정' : '루틴 추가'"
-      subtitle="정해진 요일마다 반복할 일이에요"
-      back-to="/career-design/plan/routines"
+      :title="addMode ? '새 루틴' : editingRoutineId ? '루틴 수정' : '루틴 추가'"
+      :subtitle="addMode ? '오늘부터 할 일에 나와요' : '정해진 요일마다 반복할 일이에요'"
+      :back-to="addMode ? '/career-achievement' : '/career-design/plan/routines'"
     />
 
     <div class="cd-rt-write__body">
@@ -147,7 +147,9 @@
     </div>
 
     <div class="cd-rt-write__footer">
-      <button class="cd-rt-write__cta" :disabled="!draftRoutine.name?.trim() || !draftRoutine.days?.length" @click="saveRoutine">저장하기</button>
+      <p v-if="saveError" class="cd-rt-write__error" role="alert">{{ saveError }}</p>
+      <!-- 홈에서 연 화면(add)은 바로 저장 · 계획 수정 안에서는 목록에만 담는다(실제 저장은 수정 끝에서 — LHT-008 정할 것 9) -->
+      <button class="cd-rt-write__cta" :disabled="!draftRoutine.name?.trim() || !draftRoutine.days?.length || saving" @click="saveRoutine">{{ ctaLabel }}</button>
     </div>
   </div>
 </template>
@@ -155,21 +157,42 @@
 <script setup lang="ts">
 import AppIcon from '@/shared/components/AppIcon.vue'
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { req } from '@/shared/api'
+import { useAchievementStore } from '@/shared/stores/achievement'
+import { showToast } from '@/shared/composables/useAppToast'
+import { useDesignSteps } from '../composables/useDesignSteps'
 import { safeBack } from '@/shared/utils/navigation'
 import { useUnsavedGuard } from '@/shared/composables/useUnsavedGuard'
-import { useCareerDesign } from '../composables/useCareerDesign'
+import { routinePayload, useCareerDesign } from '../composables/useCareerDesign'
 import CdYellowHeader from '../components/CdYellowHeader.vue'
 import { KINDS, KIND_DESC, KIND_LABEL, MEASURE_OPTIONS, SAFETY_TEXT, attachedWeeks, betterOf, safetyKeys } from '../lib/routine'
 import type { DayOfWeek, Routine, RoutineKind } from '../types/career-design'
 
 const router = useRouter()
+const route = useRoute()
 const { draftPlan, draftTimeline, draftRoutine, editingRoutineId, syncAddRoutine, syncUpdateRoutine } = useCareerDesign()
+const { editing } = useDesignSteps()
+
+// 홈 '새 루틴'(LHT-008 #112 ②) — 진행 중인 계획(달성 저장소)에 바로 더한다. 편집 사본(draftPlan)은 읽지도 덮어쓰지도 않는다
+const achStore = useAchievementStore()
+const addMode = computed(() => route.query.add === '1' && !!achStore.plan)
+const srcProjects = computed(() => (addMode.value ? achStore.plan!.projects : draftPlan.projects))
+const srcTimeline = computed(() => (addMode.value ? achStore.plan!.timeline : draftTimeline.value))
+const saving = ref(false)
+const saveError = ref('')
+const ctaLabel = computed(() => (addMode.value ? (saving.value ? '더하는 중…' : '루틴 추가하기') : editing.value ? '목록에 넣기' : '저장하기'))
 
 const allDays: DayOfWeek[] = ['월', '화', '수', '목', '금', '토', '일']
 const MIN_OPTIONS = [5, 10, 15, 20, 30]
 
-onMounted(() => window.scrollTo(0, 0))
+onMounted(async () => {
+  window.scrollTo(0, 0)
+  if (route.query.add === '1') {
+    await achStore.loadActivePlan()
+    if (!achStore.plan) router.replace('/career-achievement')   // 진행 중인 계획이 없으면 더할 곳이 없다
+  }
+})
 
 // 미저장 이탈 가드 (R2)
 const { bypass } = useUnsavedGuard(() => JSON.stringify(draftRoutine))
@@ -185,11 +208,11 @@ const projectId = computed({
   set: (v: string) => { draftRoutine.projectId = v },
 })
 // 과정은 다니는 날 '완료' 한 번이라 붙이지 않는다
-const projectOptions = computed(() => draftPlan.projects.filter((p) => !p.period).map((p) => {
-  const w = attachedWeeks(p.id, draftPlan.projects, draftTimeline.value)
+const projectOptions = computed(() => srcProjects.value.filter((p) => !p.period).map((p) => {
+  const w = attachedWeeks(p.id, srcProjects.value, srcTimeline.value)
   return { id: p.id, label: w ? `${p.name} · ${w.from}~${w.to}주차` : p.name }
 }))
-const hasPeriod = computed(() => draftPlan.projects.some((p) => p.period))
+const hasPeriod = computed(() => srcProjects.value.some((p) => p.period))
 const onCourseDays = computed({
   get: () => draftRoutine.onCourseDays === true,
   set: (v: boolean) => { draftRoutine.onCourseDays = v },
@@ -238,6 +261,25 @@ async function saveRoutine() {
     focus: draftRoutine.focus === true,
   }
 
+  if (addMode.value) {
+    // 바로 저장 → 진행 중인 계획을 다시 읽는다(서버가 이번 주 일정을 오늘부터 다시 만든다 — 홈이 열릴 때 반영)
+    if (saving.value) return
+    saving.value = true
+    saveError.value = ''
+    try {
+      await req.post(`/api/career-plan/${achStore.plan!.planId}/routines`, routinePayload({ id: '', ...routineData }))
+      await achStore.loadActivePlan(true)
+      bypass()
+      showToast('루틴을 더했어요', 2500)
+      router.replace('/career-achievement')
+    } catch {
+      saveError.value = '저장하지 못했어요. 다시 눌러 주세요.'
+    } finally {
+      saving.value = false
+    }
+    return
+  }
+
   if (editingRoutineId.value) {
     const target = draftPlan.routines.find(r => r.id === editingRoutineId.value)
     if (target) {
@@ -260,6 +302,7 @@ async function saveRoutine() {
 </script>
 
 <style lang="scss">
+.cd-rt-write__error { margin: 0 0 8px; font-size: 13px; color: #D93636; text-align: center; }
 .cd-rt-write {
   display: flex;
   flex-direction: column;

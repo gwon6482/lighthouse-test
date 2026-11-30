@@ -130,10 +130,20 @@ $fm-col: 520px;
   }
 
   &__hint {
-    position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 100px); text-align: center; // 아래 '목표·%' 줄 위(맨 아래는 잘 안 보였다)
+    position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 156px); text-align: center; // 아래 '다 했어요'(LHT-008)·'목표·%' 줄 위(맨 아래는 잘 안 보였다)
     font-size: 12px; font-weight: $tw-strong; color: rgba(0, 0, 0, .45); transition: opacity .3s;
   }
   &.paused &__hint { opacity: 0; }
+  // 집중 중 끝내기(LHT-008 #112 ⑦) — 안내 글 아래, '목표·%' 줄 위. 멈추면 판이 올라오므로 숨긴다
+  &__done {
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%);
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 10px 20px;
+    border: 0; border-radius: 999px; background: $fm-ink; color: #fff;
+    font: inherit; font-size: 15px; font-weight: $tw-strong; cursor: pointer; transition: opacity .3s;
+    svg { width: 16px; height: 16px; }
+    &:active { opacity: .8; }
+  }
+  &.paused &__done { opacity: 0; pointer-events: none; }
 
   &__sheet {
     // 넓은 화면에서는 기둥 폭에 맞춘다(PC 에서 화면 끝까지 늘어난 띠가 되던 것)

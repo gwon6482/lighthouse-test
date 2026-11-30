@@ -83,9 +83,15 @@
                 </span>
                 <!-- 과정은 할 일 대신 그 주에 다니는 이름(근무·실습·쉬는 주) -->
                 <span v-if="s.project.period && w.title" class="rm-week__item"><AppIcon name="kind-period" />{{ w.title }}</span>
+                <!-- 할 일이 빈 주는 그 주 제목(이름만 되풀이하는 제목·단계 진도 줄이 있는 주는 빼요 — LHT-008 정할 것 5) -->
+                <span v-else-if="!w.entries.length && emptyWeekTitle(s, w)" class="rm-week__item">{{ emptyWeekTitle(s, w) }}</span>
               </li>
               <li v-if="open[s.project.id] === 'week' && s.weeks.length > 1">
                 <button type="button" class="rm-weeks__all" @click="open[s.project.id] = 'all'">전체 {{ s.weeks.length }}주 보기</button>
+              </li>
+              <!-- 프로젝트 빼기(LHT-008 #112 ⑨) — 펼친 맨 아래 작게. 확인 판을 거쳐 바로 저장 -->
+              <li v-if="phase === 'running'" class="rm-weeks__drop-row">
+                <button type="button" class="rm-weeks__drop" @click="askDrop(s)">이 프로젝트 빼기</button>
               </li>
             </ul>
           </li>
@@ -110,6 +116,17 @@
       </div>
     </template>
     <AddProjectSheet :open="addOpen" @close="addOpen = false" />
+    <ConfirmSheet
+      v-model="dropOpen" :title="dropTarget ? dropTitle(dropTarget.project.name) : ''"
+      message="오늘부터 할 일과 로드맵에서 빠져요. 남긴 기록은 로그에 그대로 있어요."
+      confirm-label="빼기" cancel-label="그대로 두기" danger @confirm="confirmDrop"
+    >
+      <!-- 함께 하던 루틴 — 붙은 루틴이 있을 때만, 처음 켜짐(정할 것 13). 여럿이라도 한 번에 묻는다 -->
+      <label v-if="dropRoutines.length" class="rm-drop__check">
+        <input v-model="endRoutines" type="checkbox" />
+        <span>함께 하던 루틴도 끝내기 · {{ dropRoutines.map((r) => r.name).join(', ') }}</span>
+      </label>
+    </ConfirmSheet>
   </div>
 </template>
 
@@ -125,10 +142,42 @@ import { methodIcon } from '@/modules/career-design/composables/projectMethods'
 import { datedRangeSlash, mdSlash, projectDatesOf, startOnInWeek } from '@/modules/career-design/lib/projectDates'
 import PeriodTag from '@/modules/career-design/components/PeriodTag.vue'
 import AddProjectSheet from '../components/AddProjectSheet.vue'
+import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
+import { showToast } from '@/shared/composables/useAppToast'
+import { meaningfulWeekTitle } from '../lib/weekGoal'
+import { attachedRoutinesOf, dropTitle } from '../lib/dropProject'
+import { josaEulReul } from '@/modules/encyclopedia/lib/preparation'
+import { useDropProject } from '../composables/useDropProject'
 
 const router = useRouter()
-const { loading, plan, phase, today, load, progress, dDay, weekNumber, totalWeeks, roadmap, weekSpanLabel } = usePlanBoard()
+const { loading, plan, phase, today, todayKey, load, progress, dDay, weekNumber, totalWeeks, roadmap, weekSpanLabel } = usePlanBoard()
 const addOpen = ref(false)
+
+// 할 일이 빈 주의 제목(LHT-008 정할 것 5) — 단계 진도 줄('OOO (k/n)')이 있는 주는 그 줄이 이미 이름을 보인다
+const emptyWeekTitle = (s: RoadmapStop, w: RoadmapStop['weeks'][number]) => (nowPhase(s, w).length ? '' : meaningfulWeekTitle(s.project.name, w.title))
+
+// 프로젝트 빼기(LHT-008 #112 ⑨)
+const { drop } = useDropProject()
+const dropOpen = ref(false)
+const dropTarget = ref<RoadmapStop | null>(null)
+const endRoutines = ref(true)
+const dropRoutines = computed(() => (dropTarget.value && plan.value ? attachedRoutinesOf(plan.value.routines, dropTarget.value.project.id) : []))
+function askDrop(s: RoadmapStop) {
+  dropTarget.value = s
+  endRoutines.value = true
+  dropOpen.value = true
+}
+async function confirmDrop() {
+  const s = dropTarget.value
+  const pl = plan.value
+  if (!s || !pl) return
+  const ok = await drop({
+    planId: pl.planId, projectId: s.project.id, todayKey: todayKey.value,
+    endRoutineIds: endRoutines.value ? dropRoutines.value.map((r) => r.id) : [],
+  })
+  dropTarget.value = null
+  showToast(ok ? `${s.project.name}${josaEulReul(s.project.name)} 뺐어요` : '빼지 못했어요. 다시 해 주세요.', 2500)
+}
 
 const tint = (c: string) => `color-mix(in srgb, ${c} 14%, white)`
 const ymd = (s?: string) => { const d = parsePlanDate(s); return d ? `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}` : '' }

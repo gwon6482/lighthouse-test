@@ -65,6 +65,8 @@
         <div class="fm-run__foot"><span>목표 {{ goalMin }}분</span><b class="fm-num">{{ percent }}%</b></div>
       </div>
       <p class="fm-run__hint">화면을 누르면 잠시 멈춰요</p>
+      <!-- 집중 중 끝내기(LHT-008 #112 ⑦) — 멈춤 판의 '다 했어요'와 같은 일. 이 버튼만 멈춤 대신 마침으로(.stop — 화면의 '누르면 멈춤'이 같이 돌지 않게) -->
+      <button type="button" class="fm-run__done" :tabindex="paused ? -1 : 0" :aria-hidden="paused || undefined" @click.stop="finish"><AppIcon name="ui-check" />다 했어요</button>
       <div class="fm-run__sheet" @click.stop>
         <!-- 집중 취소는 같은 시트에서 한 번 더 묻는다(2026-11-19 정할 것 2 — 브라우저 확인 창 쓰지 않음) -->
         <template v-if="sheetStep === 'confirm'">

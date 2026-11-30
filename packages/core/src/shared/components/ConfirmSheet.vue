@@ -9,7 +9,7 @@
         <p v-if="message" id="cfs-msg" class="cfs__msg">{{ message }}</p>
         <!-- 숫자 표 같은 덧붙임(2026-11-26 완료 취소 확인 판) -->
         <slot />
-        <button ref="okEl" type="button" class="cfs__ok" @click="ok">{{ confirmLabel }}</button>
+        <button ref="okEl" type="button" class="cfs__ok" :class="{ 'cfs__ok--danger': danger }" @click="ok">{{ confirmLabel }}</button>
         <button type="button" class="cfs__cancel" @click="close">{{ cancelLabel }}</button>
       </div>
     </div>
@@ -25,7 +25,9 @@ const props = withDefaults(defineProps<{
   message?: string
   confirmLabel?: string
   cancelLabel?: string
-}>(), { message: '', confirmLabel: '확인', cancelLabel: '취소' })
+  /** 빼기처럼 되돌리기 번거로운 일 — 확인 버튼을 빨강으로(2026-11-30 오너, 로드맵 '이 프로젝트 빼기') */
+  danger?: boolean
+}>(), { message: '', confirmLabel: '확인', cancelLabel: '취소', danger: false })
 
 const emit = defineEmits<{
   'update:modelValue': [boolean]
@@ -100,6 +102,12 @@ function ok() {
     font-family: inherit;
     color: #222;
     cursor: pointer;
+
+    // 흰 글자 대비 5.2:1(#C62F2F)
+    &--danger {
+      background: #C62F2F;
+      color: #fff;
+    }
   }
 
   &__cancel {

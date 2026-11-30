@@ -148,6 +148,12 @@ $rm-bar-h: 90px; // 실측 높이(노치 없는 폰) — 자동 이동 때 정�
   &__phase-sub { font-size: $fs-2xs; color: $color-text-secondary; font-variant-numeric: tabular-nums; }
 }
 .rm-weeks__all { width: 100%; padding: 9px; border: 0; border-radius: $radius-md; background: $color-surface-alt; font: inherit; font-size: $fs-xs; font-weight: $tw-strong; color: $color-text-secondary; cursor: pointer; }
+// 프로젝트 빼기(LHT-008 #112 ⑨) — 펼친 맨 아래 작은 글자 버튼. 확인 판의 루틴 체크박스(네모 + ✓)
+.rm-weeks__drop-row { list-style: none; }
+.rm-weeks__drop { width: 100%; min-height: 44px; padding: 8px; border: 0; background: none; font: inherit; font-size: $fs-xs; font-weight: $tw-strong; color: $color-text-secondary; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rm-drop__check { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 12px; border: 1px solid $color-border; border-radius: $radius-md; font-size: $fs-sm; text-align: left; cursor: pointer;
+  input { flex: 0 0 20px; width: 20px; height: 20px; margin: 0; accent-color: $color-text; }
+}
 
 .rm-empty { padding: 0 $space-lg; font-size: $fs-sm; color: $color-text-tertiary; }
 
