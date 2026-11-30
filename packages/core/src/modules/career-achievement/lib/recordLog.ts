@@ -56,6 +56,28 @@ export function monthCells(month: string): { lead: number; days: string[] } {
 /** 달력 진하기 — 그날 완료한 일 수 + 바로 집중 수(지금 규칙 그대로) */
 export const dayLevel = (n: number) => (n <= 0 ? 0 : n <= 1 ? 1 : n <= 2 ? 2 : 3)
 
+/** 로그 ‹ 가 막혔을 때(계획 시작 달) 달 이름 아래 한 줄 — '11월부터 기록했어요'(2026-11-30 스테이징 QA ①) */
+export const firstMonthHint = (month: string) => `${Number(month.slice(5, 7))}월부터 기록했어요`
+
+/**
+ * 달력에서 색만 있고 남긴 기록이 없는 날을 누르면(2026-11-30 스테이징 QA ②) — 그날 완료 기준으로 센다.
+ * '11월 26일 — 루틴 2개를 끝냈어요 · 남긴 기록은 없어요'. 프로젝트·루틴이 섞이면 '할 일 N개'. 끝낸 것이 없으면 ''
+ */
+export function doneOnlyNote(dateKey: string, done: { projects: number; routines: number }): string {
+  const total = done.projects + done.routines
+  if (total <= 0) return ''
+  const [, m, d] = dateKey.split('-').map(Number)
+  const what = done.projects && done.routines ? '할 일' : done.routines ? '루틴' : '프로젝트'
+  return `${m}월 ${d}일 — ${what} ${total}개를 끝냈어요 · 남긴 기록은 없어요`
+}
+
+/** 기록 작성 머리의 '집중한 시간' — 상세·로그와 같은 표기. 다시 집중해 더했으면 '1시간 5분(이번 12분)', 0이면 '기록 없음'(2026-11-30 QA ④) */
+export function focusTimeText(total: number, prev: number): string {
+  if (total <= 0) return '기록 없음'
+  const now = total - prev
+  return prev > 0 && now > 0 ? `${recordTimeText(total)}(이번 ${recordTimeText(now)})` : recordTimeText(total)
+}
+
 /** 기록 한 건의 시간 — '1분 미만' · '53분' · '1시간 43분' */
 export const recordTimeText = (sec: number) => (sec > 0 && sec < 60 ? '1분 미만' : durationLabel(sec))
 

@@ -65,10 +65,11 @@
       </div>
     </Teleport>
 
-    <!-- 지우기 = 홈 '완료 취소'와 같은 동작(정할 것 5). 바로 집중은 완료가 아니다(정할 것 6) -->
+    <!-- 지우기 = 홈 '완료 취소'와 같은 동작(정할 것 5). 바로 집중은 완료가 아니다(정할 것 6).
+         되돌릴 수 없어 '지우기'는 빨강(danger, 2026-11-30 QA ③ — 로드맵 '프로젝트 빼기'와 같게). 홈 '완료 취소'는 노랑 그대로 -->
     <ConfirmSheet
       v-model="askOpen" title="이 기록을 지울까요?" :message="deleteMessage"
-      confirm-label="지우기" cancel-label="그대로 두기" @confirm="remove"
+      confirm-label="지우기" cancel-label="그대로 두기" danger @confirm="remove"
     />
   </div>
 </template>
