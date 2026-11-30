@@ -128,7 +128,7 @@
 .mp-danger-note { margin: 8px 2px 0; font-size: 12.5px; line-height: 1.5; color: $color-text-tertiary; }
 .mp-copy { margin: 28px 0 8px; text-align: center; font-size: 11.5px; line-height: 1.5; color: $color-text-tertiary; }
 
-// ── 기록 모아보기 전체 ───────────────────────
+// ── 로그·주간결산 모아보기 머리 ───────────────────────
 .rc-bar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: baseline; gap: $space-sm;
@@ -138,23 +138,27 @@
   &__sub { font-size: $fs-sm; font-weight: $tw-label; color: rgba(0, 0, 0, 0.6); }
 }
 .rc-sum {
-  display: grid; grid-template-columns: repeat(4, 1fr);
-  margin: $space-lg $space-lg 0; padding: 14px 0; border-radius: $radius-card; background: $color-surface;
-  &__item { display: grid; justify-items: center; gap: 2px; & + & { border-left: 1px solid $color-border; } }
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 10px 0; border-radius: 16px; background: $color-surface;
+  &__item { display: grid; justify-items: center; gap: 1px; min-width: 0; & + & { border-left: 1px solid $color-border; } }
   strong { font-size: 15px; font-weight: $tw-title; font-variant-numeric: tabular-nums; }
-  span { font-size: 11px; font-weight: $tw-label; color: $color-text-secondary; }
+  span { font-size: 11.5px; font-weight: $tw-label; color: $color-text-secondary; }
 }
+// 로그 달력(2026-11-30 #98) — 진하기 = 그날 끝낸 일 수 + 바로 집중 수, 점 = 기록이 있는 날(누르면 그날 묶음으로)
 .rc-cal {
-  display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px 4px;
-  margin-bottom: $space-md; padding: 10px 12px; border-radius: $radius-lg; background: $color-surface;
-  &__head { text-align: center; font-size: 10px; font-weight: $tw-strong; color: $color-text-tertiary; }
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px;
+  padding: 8px 8px 6px; border-radius: 16px; background: $color-surface;
+  &__head { padding: 2px 0; text-align: center; font-size: 11px; font-weight: $tw-strong; color: $color-text-tertiary; }
   &__day {
-    height: 28px; display: grid; place-items: center; border-radius: 7px; // 정사각 칸은 너무 커서 카드가 밀려 내려간다
-    font-size: 11px; font-weight: $tw-label; color: $color-text-tertiary; font-variant-numeric: tabular-nums;
+    position: relative; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; padding: 0;
+    background: none; font: inherit; font-size: 12px; font-weight: $tw-label; color: #5A5A5A; font-variant-numeric: tabular-nums;
     &--lv1 { background: #FFF3B0; color: $color-text; }
-    &--lv2 { background: #FFE066; color: $color-text; }
+    &--lv2 { background: #FFE066; color: $color-text; font-weight: $tw-title; }
     &--lv3 { background: $color-primary; color: $color-text; font-weight: $tw-title; }
     &--today { box-shadow: 0 0 0 2px $color-text inset; }
+    &--off { color: #C8C8C8; }
+    &--rec { cursor: pointer;
+      &::after { content: ''; position: absolute; bottom: 3px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: $color-text; } }
   }
 }
 .rc-empty {
@@ -164,29 +168,51 @@
 }
 // 계획이 없어 하단 메뉴가 안 보일 때의 '내 계정'(2026-11-26)
 .rc-exit { display: flex; justify-content: center; margin: $space-sm auto 0; text-decoration: none; }
-.rc-month {
-  padding: $space-xl $space-lg 0;
-  &__title { margin: 0 0 $space-md; font-size: 16px; font-weight: $tw-title; small { font-size: $fs-xs; font-weight: $tw-label; color: $color-text-tertiary; margin-left: 4px; } }
+
+// ── 로그(2026-11-30 #98 — 달마다 넘기기 + 날짜로 묶은 한 줄 목록) ──
+.rc-body { display: grid; gap: 10px; padding: 12px $space-md 0; }
+.rc-mbar {
+  display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 2px 0; border-radius: 16px; background: $color-surface;
+  &__title { margin: 0; text-align: center; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  &__arrow {
+    width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none;
+    font-size: 18px; color: $color-text; cursor: pointer;
+    &--prev .app-icon { transform: rotate(180deg); }
+    &:disabled { color: #C8C8C8; cursor: default; }
+  }
 }
-.rc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.rc-card {
-  min-width: 0; border-radius: $radius-lg; overflow: hidden; background: $color-surface;
-  &__photo { position: relative; aspect-ratio: 4 / 3; max-width: 100%; overflow: hidden; display: grid; place-items: center; font-size: 34px;
-    // 사진은 상자에 맞춰 자른다 — 흐름 안에 두면 사진 원래 비율로 상자가 늘어난다
-    img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; } }
-  &__body { padding: 10px 12px 12px; display: grid; gap: 3px; }
-  // 루틴·바로 집중 꼬리표(2026-11-26)
-  &__tag { justify-self: start; padding: 1px 7px; border-radius: 6px; font-size: 10.5px; font-weight: $tw-strong;
-    &--routine { background: #E6F0FF; color: #3B6FD8; }
-    &--free { background: #EEEEEE; color: #555; } }
-  &__name { font-size: $fs-sm; font-weight: $tw-strong; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  &__meta { font-size: $fs-2xs; color: $color-text-secondary; font-variant-numeric: tabular-nums; }
-  &__stars { display: flex; gap: 1px; font-size: 12px; color: $color-border-strong; }
+.rc-none {
+  display: grid; justify-items: center; gap: 6px; padding: 28px 16px; border-radius: 16px; background: $color-surface;
+  text-align: center; font-size: 13px; color: $color-text-secondary;
+  strong { font-size: $fs-sm; color: $color-text; }
+  .app-icon { font-size: 28px; color: #BDBDBD; }
+}
+.rc-day {
+  display: grid; gap: 6px; scroll-margin-top: 64px;
+  &__title { margin: 0; padding: 4px 4px 0; font-size: 13px; font-weight: $tw-title; color: $color-text-secondary; }
+}
+.rc-list { list-style: none; margin: 0; padding: 0; border-radius: 16px; overflow: hidden; background: $color-surface;
+  li + li { border-top: 1px solid $color-border; } }
+.rc-item {
+  display: grid; grid-template-columns: 4px minmax(0, 1fr) auto 14px; gap: 10px; align-items: center;
+  min-height: 56px; padding: 12px 10px 12px 12px; color: inherit; text-decoration: none;
+  &__bar { width: 4px; align-self: stretch; border-radius: 4px; }
+  &__main { min-width: 0; display: grid; gap: 2px; }
+  &__name { font-size: 14.5px; font-weight: $tw-title; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12.5px; color: $color-text-secondary; font-variant-numeric: tabular-nums; }
+  &__kind { padding: 0 6px; border-radius: 99px; font-size: 11px; font-weight: $tw-title; line-height: 18px;
+    &--routine { background: #E6F0FF; color: #2F5BB8; }
+    &--free { background: #EDEDED; color: #555; } }
+  &__stars { display: inline-flex; gap: 1px; font-size: 11px; color: #D6D6D6; }
   &__star--on { color: #F5A524; }
-  &__note { margin: 4px 0 0; font-size: $fs-xs; line-height: 1.45; color: $color-text-secondary; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  // 홈 '기록 보기'로 온 카드(#101) — 잠깐 노랗게
-  transition: box-shadow 0.4s ease, background 0.4s ease;
-  &--focus { background: #FFF6CC; box-shadow: 0 0 0 2px #FFC700; }
+  &__line { display: flex; gap: 4px; min-width: 0; font-size: 12.5px; color: #555; white-space: nowrap; }
+  &__line-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  &__line-more { flex: none; color: $color-text-secondary; }
+  &__thumb { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: #EEE;
+    img { display: block; width: 100%; height: 100%; object-fit: cover; } }
+  &__chev { font-size: 14px; color: #B5B5B5; }
+  &:active { background: $color-surface-alt; }
+  &:focus-visible { outline: 2px solid $color-text; outline-offset: -2px; }
 }
 
 // 내 진로상황(2026-11-16) — 요약 카드. 누르면 고치기 화면

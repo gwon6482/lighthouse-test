@@ -52,6 +52,12 @@ export default [
     meta: { swReloadTo: true, showBottomNav: true, themeColor: THEME_COLOR.primary },
   },
   {
+    // 기록 상세(2026-11-30 로그 개편 #98) — 로그 목록·홈 끝낸 줄 '기록 보기'에서. 고치기는 기록 작성 화면(?edit=1), 지우기 = 완료 취소
+    path: '/career-achievement/records/:date(\\d{4}-\\d{2}-\\d{2})/:type(project|routine|free)/:id',
+    name: 'Career Achievement Record',
+    component: () => import('./pages/CareerAchievementRecordDetailPage.vue'),
+  },
+  {
     // 홈에서 새 프로젝트 시작하기 — 확인(#99, 2026-11-26). 고르기는 홈·로드맵의 시트, 만들기는 진로설계 '새로운 프로젝트 추가'(?add=1)
     path: '/career-achievement/add/confirm',
     name: 'Career Achievement Add Confirm',

@@ -19,6 +19,9 @@ export interface AchievementRecordDto {
   note?: string
   curriculumWeek?: number | null
   projectId?: string
+  // 오늘 한 일(2026-11-30 로그 개편 #98) — 없으면 칸이 생기기 전 기록. 서버가 20줄·줄당 200자·합계 2000자로 자른다
+  doneItems?: string[]          // 직접 적은 '한 일' 줄
+  curriculumItems?: number[]    // 이 기록이 체크한 그 주(curriculumWeek) 할 일 칸 번호(프로젝트만)
 }
 
 export interface CurriculumItemDto {

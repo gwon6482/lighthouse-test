@@ -25,7 +25,7 @@ import { req } from '@/shared/api'
 import { attachedEnded, keepVersion, measureOf, recordOfWeek, type WeekCount } from '@/modules/career-design/lib/routine'
 import type { RoutineRecord } from '@/modules/career-design/types/career-design'
 import { homePullAhead, type AheadCandidate } from '../lib/pullAhead'
-import { lastCheckedIndex, moveAheadBack } from '../lib/undoDone'
+import { useRecordUndo } from './useRecordUndo'
 
 export interface PreviewLine { name: string; color: string }
 export interface DayPreview { key: string; dow: string; md: string; weekend: boolean; lines: PreviewLine[]; more: number; rest: boolean }
@@ -372,86 +372,50 @@ export function usePlanBoard() {
     }
   }
 
-  // ── 끝낸 줄(#101, 2026-11-26 — lib/undoDone.ts) ──
+  // ── 끝낸 줄(#101, 2026-11-26 — lib/undoDone.ts) · 되돌리기는 로그 상세와 함께 쓴다(useRecordUndo, 2026-11-30) ──
   const entries = entriesStore
-  const { toggleItem } = useCurriculumCompletion()
-  const { updateSchedule } = useWeeklySchedule()
+  const recUndo = useRecordUndo()
   /** 오늘 그 일의 기록(시간·사진·메모). 없으면 null */
   const recordOf = (itemType: 'project' | 'routine', id: string) => entries.getEntry(todayKey.value, itemType, id)
   /**
-   * 완료 취소 때 풀 할 일 칸 — 그 주에 체크된 마지막 칸. 그 주에 끝낸 날 수가 체크 수보다 많으면(할 일을 다 채운 뒤에 끝낸 날)
-   * 오늘 완료가 칸을 체크하지 않았으므로 풀지 않는다
-   */
-  function undoTick(projectId: string): { week: number; idx: number } | null {
-    const pl = plan.value
-    const p = projectOf(projectId)
-    const wk = weekNumber.value
-    if (!pl || !p || p.period || !wk) return null
-    const wIdx = projectWeekIndexOn(pl.timeline, pl.startDate, p.id, today.value, pl.reviewDay)
-    const cw = wIdx ? p.curriculum?.find((c) => c.week === wIdx) : undefined
-    const n = weekEntriesOf(cw).length
-    if (!cw || !n) return null
-    const idx = lastCheckedIndex(n, (i) => isItemDone(p.id, cw.week, i))
-    if (idx < 0) return null
-    const range = weekDateRange(pl.startDate, wk, pl.reviewDay)
-    let doneDays = 0
-    if (range) {
-      const d = parseDateKey(range.start)!
-      for (let i = 0; i < 14 && toDateKey(d) <= range.end; i += 1) {
-        if (ach.isProjectDone(p.id, toDateKey(d))) doneDays += 1
-        d.setDate(d.getDate() + 1)
-      }
-    }
-    if (weekItemsDoneCount(p.id, cw.week, n) < doneDays) return null
-    return { week: cw.week, idx }
-  }
-  /**
    * 완료 취소 확인 판의 숫자 — 지금 → 되돌린 뒤(오늘 할 일·연속 달성·이번 주 목표·전체 진행).
    * 집중으로 끝낸 루틴도 이 판을 쓴다(2026-11-27 사용성 확인 — 루틴인데 프로젝트로 세어 '1/8 → 1/8'로 보였다).
-   * 루틴은 그 주 할 일 칸·이번 주 목표·전체 진행을 바꾸지 않는다(오늘 할 일과 연속 달성만)
+   * 루틴은 그 주 할 일 칸·이번 주 목표·전체 진행을 바꾸지 않는다(오늘 할 일과 연속 달성만).
+   * 되돌릴 칸은 그 기록이 체크한 칸(2026-11-30 — 없는 옛 기록은 체크된 마지막 칸)
    */
   function undoPreview(id: string, itemType: 'project' | 'routine' = 'project') {
     const pl = plan.value
     const projectId = itemType === 'project' ? id : ''
-    const tick = itemType === 'project' ? undoTick(id) : null
+    const tick = itemType === 'project' ? recUndo.undoTicks(id, todayKey.value) : null
     const doneToday = itemType === 'routine' ? ach.isRoutineDone(id) : ach.isProjectDone(id)
-    const without = (pid: string, w: number, i: number) => !(tick && pid === projectId && w === tick.week && i === tick.idx) && isItemDone(pid, w, i)
+    const without = (pid: string, w: number, i: number) => !(tick && pid === projectId && w === tick.week && tick.idx.includes(i)) && isItemDone(pid, w, i)
     const streakAfter = pl
       ? streakCount(today.value, pl.startDate,
         (d) => itemsOn(d).length,
         (d) => { const k = toDateKey(d); return itemsOn(d).filter((it) => itemDone(it, k) && !(k === todayKey.value && it.itemType === itemType && it.itemId === id)).length })
       : 0
     const g = itemType === 'project' ? weekGoals.value.find((x) => x.project.id === projectId && !x.period) : undefined
+    const gTicks = g && tick && tick.week === g.weekIdx ? tick.idx.length : 0
     return {
       today: { before: todayDone.value, after: todayDone.value - (doneToday ? 1 : 0), total: todayTotal.value },
       streak: { before: streak.value, after: streakAfter },
-      goal: g && tick ? { name: g.project.name, before: g.done, after: g.done - 1, total: g.total } : null,
+      goal: g && gTicks ? { name: g.project.name, before: g.done, after: g.done - gTicks, total: g.total } : null,
       progress: { before: progress.value.percent, after: overallProgress(pl?.projects ?? [], without).percent, shown: progress.value.done > 0 },
     }
   }
-  /**
-   * 완료 취소 — 기록을 지우고(서버 DELETE, 지금 동작 그대로) 그 주 할 일 체크 한 칸을 되돌린다.
-   * 미리 하기로 당겨 온 칸은 원래 요일이 아직 안 지났으면 그 요일로 돌려놓는다
-   */
   /** 기록이 있는 루틴(집중으로 끝냄)의 완료 취소 — 서버 기록은 완료 표시를 끄며 지우고, 기기의 사본도 지운다(로그·'기록 있음' 표시가 남지 않게) */
   function undoRoutine(routineId: string): void {
     if (!ach.isRoutineDone(routineId)) return
-    ach.toggleRoutine(routineId)
-    entries.dropLocal(todayKey.value, 'routine', routineId)
+    recUndo.undoRoutineOn(routineId, todayKey.value)
   }
+  /**
+   * 완료 취소 — 기록을 지우고(서버 DELETE, 지금 동작 그대로) 그 기록이 체크한 할 일 칸을 되돌린다.
+   * 미리 하기로 당겨 온 칸은 원래 요일이 아직 안 지났으면 그 요일로 돌려놓는다
+   */
   async function undoProject(projectId: string): Promise<void> {
-    const pl = plan.value
-    if (!pl || !ach.isProjectDone(projectId)) return
-    const tick = undoTick(projectId)
-    ach.toggleProject(projectId)
-    entries.dropLocal(todayKey.value, 'project', projectId)
-    if (tick) toggleItem(projectId, tick.week, tick.idx)
-    const s = scheduleFor(todayKey.value)
-    const back = s ? moveAheadBack(s.items, { itemId: projectId, today: todayKey.value, weekEnd: s.weekEnd }) : null
-    if (s && back) {
-      const saved = await updateSchedule(pl.planId, s.weekStart, { items: back.items })
-      if (saved) schedules.value = schedules.value.map((x) => (x.weekStart === s.weekStart ? saved : x))
-    }
+    if (!plan.value || !ach.isProjectDone(projectId)) return
+    const saved = await recUndo.undoProjectOn(projectId, todayKey.value, schedules.value)
+    if (saved) schedules.value = schedules.value.map((x) => (x.weekStart === saved.weekStart ? saved : x))
   }
 
   async function load() {

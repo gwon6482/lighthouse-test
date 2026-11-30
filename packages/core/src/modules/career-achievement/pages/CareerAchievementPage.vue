@@ -309,6 +309,7 @@ import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { showToast } from '@/shared/composables/useAppToast'
 import { formatMinutes } from '@/modules/encyclopedia/lib/preparation'
 import { lossLine, opensDoneMenu, recordSummary } from '../lib/undoDone'
+import { recordPath } from '../lib/recordLog'
 
 const router = useRouter()
 const goRoadmap = () => router.push({ name: 'Career Achievement Roadmap' })
@@ -432,11 +433,11 @@ function tapFinished(t: TodayRow) {
   showToast('되돌렸어요', 3000, { label: '다시 완료', run: () => { if (!rowDone(t)) toggleRow(t) } })
 }
 const rowDone = (t: TodayRow) => (t.type === 'routine' ? isRoutineDone(t.id) : isProjectDone(t.id))
-// 기록 보기 — 로그 상세(#98)가 생기기 전까지는 로그 탭의 그 카드로 내려 준다
+// 기록 보기 — 로그의 기록 상세로 바로(2026-11-30 #98)
 function viewRecord() {
   const t = menuRow.value
   menuRow.value = null
-  if (t) router.push({ name: 'Career Achievement Records', query: { focus: `${todayKey.value}:${itemTypeOf(t)}:${t.id}` } })
+  if (t) router.push(recordPath({ date: todayKey.value, itemType: itemTypeOf(t), itemId: t.id }))
 }
 // 다시 집중하기 — 이미 있는 '끝낸 일 다시 집중'(v0.1.33, 시간 더하기)의 입구
 function refocus() {

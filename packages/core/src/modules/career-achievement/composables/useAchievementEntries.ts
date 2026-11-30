@@ -23,6 +23,10 @@ export interface AchievementEntry {
   note: string
   planId?: string
   projectId?: string           // 바로 집중(free)의 이어지는 프로젝트(2026-11-26)
+  // 오늘 한 일(2026-11-30 로그 개편 #98). undefined = 칸이 생기기 전 기록(상세는 메모를 줄로 나눠 보인다)
+  doneItems?: string[]
+  curriculumItems?: number[]   // 프로젝트만 — 이 기록이 체크한 그 주 할 일 칸
+  curriculumWeek?: number | null
 }
 
 type EntryMap = Record<string, AchievementEntry>   // key: `${date}:${itemType}:${itemId}`
@@ -66,6 +70,9 @@ function recordToEntry(r: AchievementRecordDto): AchievementEntry | null {
     difficulty: (r.difficulty ?? 3) as 1 | 2 | 3 | 4 | 5,
     note: r.note ?? '',
     ...(r.itemType === 'free' && r.projectId ? { projectId: r.projectId } : {}),
+    ...(Array.isArray(r.doneItems) ? { doneItems: r.doneItems } : {}),
+    ...(Array.isArray(r.curriculumItems) ? { curriculumItems: r.curriculumItems } : {}),
+    ...(typeof r.curriculumWeek === 'number' ? { curriculumWeek: r.curriculumWeek } : {}),
   }
 }
 
@@ -107,6 +114,10 @@ export function useAchievementEntries() {
         photoUrl: entry.photoUrl ?? '',
         difficulty: entry.difficulty,
         note: entry.note,
+        // 새 칸은 담겨 있을 때만 보낸다(안 보내면 서버가 그대로 둔다 — 빈 배열은 비움)
+        ...(entry.doneItems !== undefined ? { doneItems: entry.doneItems } : {}),
+        ...(entry.itemType === 'project' && entry.curriculumItems !== undefined ? { curriculumItems: entry.curriculumItems } : {}),
+        ...(entry.itemType === 'project' && entry.curriculumWeek !== undefined ? { curriculumWeek: entry.curriculumWeek } : {}),
       }).catch(() => {})
     }
   }
