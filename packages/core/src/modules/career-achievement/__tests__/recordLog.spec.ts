@@ -106,3 +106,26 @@ describe('되돌리기·체크(#98 정할 것 5·8)', () => {
     expect(checkDiff({ checked: [0], ownBefore: [0], isDone: done([0]) })).toEqual({ on: [], off: [] }) // 고치기만 — 진도 그대로
   })
 })
+
+describe('스테이징 QA 고침(2026-11-30)', () => {
+  it('① 계획 시작 달 한 줄', async () => {
+    const { firstMonthHint } = await import('../lib/recordLog')
+    expect(firstMonthHint('2026-11')).toBe('11월부터 기록했어요')
+    expect(firstMonthHint('2027-01')).toBe('1월부터 기록했어요')
+  })
+  it('② 색만 있는 날 — 그날 완료 기준, 섞이면 할 일', async () => {
+    const { doneOnlyNote } = await import('../lib/recordLog')
+    expect(doneOnlyNote('2026-11-26', { projects: 0, routines: 2 })).toBe('11월 26일 — 루틴 2개를 끝냈어요 · 남긴 기록은 없어요')
+    expect(doneOnlyNote('2026-11-26', { projects: 1, routines: 0 })).toBe('11월 26일 — 프로젝트 1개를 끝냈어요 · 남긴 기록은 없어요')
+    expect(doneOnlyNote('2026-12-03', { projects: 1, routines: 2 })).toBe('12월 3일 — 할 일 3개를 끝냈어요 · 남긴 기록은 없어요')
+    expect(doneOnlyNote('2026-12-03', { projects: 0, routines: 0 })).toBe('')
+  })
+  it('④ 기록 작성 머리의 집중한 시간 — 상세와 같은 표기', async () => {
+    const { focusTimeText, recordTimeText } = await import('../lib/recordLog')
+    expect(focusTimeText(14, 0)).toBe('1분 미만')
+    expect(focusTimeText(14, 0)).toBe(recordTimeText(14))
+    expect(focusTimeText(65 * 60, 0)).toBe('1시간 5분')
+    expect(focusTimeText(65 * 60, 53 * 60)).toBe('1시간 5분(이번 12분)')
+    expect(focusTimeText(0, 0)).toBe('기록 없음')
+  })
+})

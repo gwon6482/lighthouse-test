@@ -13,7 +13,8 @@
       <div class="cac__item">
         <span class="cac__item-cat cac__item-cat--free">{{ FREE_LABEL }}</span>
         <div class="cac__item-meta">
-          <span>소요시간 · <strong>{{ elapsedLabel }}</strong></span>
+          <!-- 상세와 같은 이름·표기(2026-11-30 QA ④). 바로 집중은 상세처럼 '목표' -->
+          <span>집중한 시간 · <strong>{{ elapsedLabel }}</strong></span>
           <span v-if="focusGoalMin">목표 · {{ focusGoalMin }}분</span>
         </div>
       </div>
@@ -52,10 +53,9 @@
         <h2 class="cac__item-name">{{ item.name }}</h2>
         <span v-if="weekLine" class="cac__item-week">{{ weekLine }}</span>
         <div class="cac__item-meta">
-          <span>소요시간 · <strong>{{ elapsedLabel }}</strong></span>
-          <!-- 집중을 거쳐 왔으면 그때 고른 목표, 아니면 계획의 1회 시간(2026-11-21 A2) -->
-          <span v-if="focusGoalMin">목표 · {{ focusGoalMin }}분</span>
-          <span v-else-if="item.duration">계획 · {{ item.duration }}분</span>
+          <!-- 상세와 같은 이름·표기 — '집중한 시간 · 1분 미만 · 계획 · 60분'(2026-11-30 QA ④). 계획은 그 일의 1회 시간(상세의 '계획'과 같은 값) -->
+          <span>집중한 시간 · <strong>{{ elapsedLabel }}</strong></span>
+          <span v-if="item.duration">계획 · {{ item.duration }}분</span>
         </div>
       </div>
 
@@ -174,7 +174,7 @@ import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { useActivePlanSource } from '@/modules/career-achievement/composables/useActivePlanSource'
 import { weekOfDate } from '@/modules/career-design/composables/usePlanTimeline'
 import { useRecordUndo } from '../composables/useRecordUndo'
-import { cleanDoneLines, legacyDoneLines, initialChecks, checkDiff, recordPath, DONE_LINES_MAX, DONE_LINE_MAX } from '../lib/recordLog'
+import { cleanDoneLines, legacyDoneLines, initialChecks, checkDiff, recordPath, DONE_LINES_MAX, DONE_LINE_MAX, focusTimeText } from '../lib/recordLog'
 import { useAchievement } from '../composables/useAchievement'
 import { useCurriculumCompletion } from '../composables/useCurriculumCompletion'
 import { useAchievementEntries, type AchievementEntry } from '../composables/useAchievementEntries'
@@ -183,7 +183,7 @@ import { CATEGORY_META } from '../lib/planBoard'
 import { useFocusSessions } from '../composables/useFocusSessions'
 import { useWeeklySchedule, queueAhead, computeWeekRangeContaining, parseDateKey } from '../composables/useWeeklySchedule'
 import { aheadFromForSave } from '../lib/pullAhead'
-import { sessionKey, combinedElapsed, recordTimeLabel, asFocusItemType, FREE_ID_RE } from '../lib/focusSession'
+import { sessionKey, combinedElapsed, asFocusItemType, FREE_ID_RE } from '../lib/focusSession'
 import { FREE_LABEL } from '../lib/focusLog'
 import { projectsActiveInWeek } from '@/modules/career-design/composables/usePlanTimeline'
 import { useAchievementStore } from '@/shared/stores/achievement'
@@ -314,7 +314,7 @@ async function saveFree() {
     saving.value = false
   }
 }
-const elapsedLabel = computed(() => recordTimeLabel(combined.value.total, combined.value.prev))
+const elapsedLabel = computed(() => focusTimeText(combined.value.total, combined.value.prev)) // 상세·로그와 같은 표기(lib/recordLog)
 
 // ── form state ───────────────────────────────────
 const photo = ref('')

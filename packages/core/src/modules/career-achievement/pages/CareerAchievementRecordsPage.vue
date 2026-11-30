@@ -23,7 +23,11 @@
           <button type="button" class="rc-mbar__arrow rc-mbar__arrow--prev" aria-label="이전 달" :disabled="!hasPrev" @click="go(-1)">
             <AppIcon name="ui-chevron-right" />
           </button>
-          <h2 class="rc-mbar__title" aria-live="polite">{{ monthTitle(month) }}</h2>
+          <div class="rc-mbar__mid" aria-live="polite">
+            <h2 class="rc-mbar__title">{{ monthTitle(month) }}</h2>
+            <!-- ‹ 가 막혔을 때(계획 시작 달)만 이유 한 줄. › 는 설명하지 않는다(2026-11-30 QA ①) -->
+            <p v-if="!hasPrev" class="rc-mbar__hint">{{ firstMonthHint(month) }}</p>
+          </div>
           <button type="button" class="rc-mbar__arrow" aria-label="다음 달" :disabled="!hasNext" @click="go(1)">
             <AppIcon name="ui-chevron-right" />
           </button>
@@ -45,11 +49,19 @@
               :class="[`rc-cal__day--lv${d.level}`, { 'rc-cal__day--today': d.today }]"
               :aria-label="`${dayTitle(d.key)} 기록 보기`" @click="jump(d.key)"
             >{{ d.day }}</button>
+            <!-- 색만 있고 남긴 기록이 없는 날 — 누르면 그날 끝낸 일 수와 '남긴 기록은 없어요'(2026-11-30 QA ②). 색 규칙은 그대로 -->
+            <button
+              v-else-if="d.level" type="button" class="rc-cal__day rc-cal__day--peek"
+              :class="[`rc-cal__day--lv${d.level}`, { 'rc-cal__day--today': d.today, 'rc-cal__day--on': peekKey === d.key }]"
+              :aria-label="`${dayTitle(d.key)} 끝낸 일 보기`" :aria-expanded="peekKey === d.key" aria-controls="rc-cal-note"
+              @click="peekKey = peekKey === d.key ? '' : d.key"
+            >{{ d.day }}</button>
             <span
               v-else class="rc-cal__day" aria-hidden="true"
               :class="[`rc-cal__day--lv${d.level}`, { 'rc-cal__day--today': d.today, 'rc-cal__day--off': d.future }]"
             >{{ d.day }}</span>
           </template>
+          <p id="rc-cal-note" class="rc-cal__note" :hidden="!peekNote" aria-live="polite">{{ peekNote }}</p>
         </div>
 
         <div v-if="!list.length" class="rc-none">
@@ -105,6 +117,7 @@ import { categoryColor } from '../lib/planBoard'
 import { cardName, FREE_LABEL } from '../lib/focusLog'
 import {
   monthRange, monthTitle, monthOf, monthCells, dayTitle, dayLevel, monthSummary, groupByDay, recordPath, recordTimeText, recordLine,
+  firstMonthHint, doneOnlyNote,
 } from '../lib/recordLog'
 import { ROUTINE_COLOR } from '../composables/usePlanBoard'
 import type { AchievementEntry } from '../composables/useAchievementEntries'
@@ -163,6 +176,14 @@ const calDays = computed(() => {
       rec: rec.has(key), today: key === todayKey.value, future: key > todayKey.value,
     }
   })
+})
+// 색만 있는 날의 짧은 표시 — 달을 넘기면 닫는다
+const peekKey = ref('')
+watch(month, () => { peekKey.value = '' })
+const peekNote = computed(() => {
+  if (!peekKey.value) return ''
+  const day = getDay(peekKey.value)
+  return doneOnlyNote(peekKey.value, { projects: day.projects.length, routines: day.routines.length })
 })
 function jump(key: string) {
   document.getElementById(`rc-day-${key}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
