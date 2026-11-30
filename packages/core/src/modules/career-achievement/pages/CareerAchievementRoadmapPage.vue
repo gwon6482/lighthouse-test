@@ -119,7 +119,7 @@
     <ConfirmSheet
       v-model="dropOpen" :title="dropTarget ? dropTitle(dropTarget.project.name) : ''"
       message="오늘부터 할 일과 로드맵에서 빠져요. 남긴 기록은 로그에 그대로 있어요."
-      confirm-label="빼기" cancel-label="그대로 두기" @confirm="confirmDrop"
+      confirm-label="빼기" cancel-label="그대로 두기" danger @confirm="confirmDrop"
     >
       <!-- 함께 하던 루틴 — 붙은 루틴이 있을 때만, 처음 켜짐(정할 것 13). 여럿이라도 한 번에 묻는다 -->
       <label v-if="dropRoutines.length" class="rm-drop__check">
