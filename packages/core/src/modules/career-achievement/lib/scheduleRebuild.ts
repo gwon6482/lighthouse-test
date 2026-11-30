@@ -11,6 +11,8 @@
 //   쉬어 간 날(2026-11-30 #107 lib/restDay.ts): (가) 계획대로 만든 칸 가운데 쉬어 간 날의 칸은 뺀다 — 쉬는 날에 칸이 다시 생기지 않게.
 //     (나) 쉬어 간 날에서 옮겨 온 칸('rest:<쉬어 간 날>')은 남은 칸 수를 견줄 때 빼고 센다(미리 하기 pulled 와 대칭) — 안 하면 옮겨 온 칸이 사라진다.
 //     계획이 그 일에 대해 바뀌었어도 옮겨 온 칸은 그 날에 그 일이 없으면 남긴다
+//   쉬어 간 할 일(2026-11-30 LHT-057, restOnes): (가) 계획대로 만든 칸 가운데 쉬기로 한 그 칸(같은 날·같은 일)은 뺀다 — 그날의 다른 칸은 만든다.
+//     (나) 그 일의 restItems 날짜에서 옮겨 온 칸('rest:<쉰 날>')도 남은 칸 수를 견줄 때 빼고 센다(하루 쉬기와 대칭)
 import { aheadFromNote } from './pullAhead'
 import { restFromNote } from './restDay'
 
@@ -23,13 +25,20 @@ export const rebuildStart = (serverFrom: string, today: string): string => (toda
 export interface RebuildItem { id?: string; itemType: 'project' | 'routine'; itemId: string; date: string; note?: string; curriculumWeek?: number | null }
 
 /** exists — 계획에 아직 있는 일인가(지운 프로젝트·루틴의 지난 칸은 남기지 않는다 — 할 수 없는 칸이 연속 달성을 끊지 않게) */
-export function rebuildWeekItems<T extends RebuildItem>(kept: T[], generated: T[], from: string, exists: (it: RebuildItem) => boolean = () => true, restDates: string[] = []): T[] {
+export function rebuildWeekItems<T extends RebuildItem>(
+  kept: T[], generated: T[], from: string, exists: (it: RebuildItem) => boolean = () => true, restDates: string[] = [],
+  restOnes: { date: string; itemType: 'project' | 'routine'; itemId: string }[] = [],
+): T[] {
   const key = (it: RebuildItem) => `${it.itemType}:${it.itemId}`
   const rest = new Set(restDates)
-  const restMoved = (it: RebuildItem) => { const d = it.itemType === 'project' ? restFromNote(it.note) : null; return !!d && rest.has(d) }
+  const oneSet = new Set(restOnes.map((r) => `${r.date}|${r.itemType}:${r.itemId}`))
+  const restMoved = (it: RebuildItem) => {
+    const d = it.itemType === 'project' ? restFromNote(it.note) : null
+    return !!d && (rest.has(d) || oneSet.has(`${d}|${key(it)}`))
+  }
   const past = kept.filter((it) => it.date < from && exists(it))
   const keptFuture = kept.filter((it) => it.date >= from)
-  const genFuture = generated.filter((it) => it.date >= from && !rest.has(it.date))
+  const genFuture = generated.filter((it) => it.date >= from && !rest.has(it.date) && !oneSet.has(`${it.date}|${key(it)}`))
   // 지난 요일로 당겨 간 칸의 원래 날짜(아직 오지 않은 날) — 일마다
   const pulled = new Map<string, string[]>()
   for (const it of past) {

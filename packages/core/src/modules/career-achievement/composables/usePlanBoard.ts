@@ -27,7 +27,7 @@ import type { RoutineRecord } from '@/modules/career-design/types/career-design'
 import { homePullAhead, type AheadCandidate } from '../lib/pullAhead'
 import { useRecordUndo } from './useRecordUndo'
 import { countWeekSlots, meaningfulWeekTitle, mdRange, weekWordOf } from '../lib/weekGoal'
-import { isRestDay, restDaysOf, streakItems } from '../lib/restDay'
+import { isRestDay, restDaysOf, restItemsOf, restOnesOn, streakItems } from '../lib/restDay'
 
 export interface PreviewLine { name: string; color: string }
 export interface DayPreview { key: string; dow: string; md: string; weekend: boolean; lines: PreviewLine[]; more: number; rest: boolean }
@@ -79,8 +79,10 @@ export function usePlanBoard() {
   }
   // 오늘을 쉬어 간 날로 했나(2026-11-30 #107 — 화면 연결은 useRestDay)
   const restToday = computed(() => isRestDay(restDaysOf(scheduleFor(todayKey.value)), todayKey.value))
-  // 그날 쉬어 가기(하루 쉬기)를 썼나 — 홈 인사(R1)·기념 문장 미루기(R2)가 쓴다
-  const restUsedOn = (key: string) => isRestDay(restDaysOf(scheduleFor(key)), key)
+  // 그날 쉬어 가기(하루 쉬기·할 일 하나 쉬기)를 썼나 — 홈 인사(R1)·기념 문장 미루기(R2)가 쓴다
+  const restUsedOn = (key: string) => { const s = scheduleFor(key); return isRestDay(restDaysOf(s), key) || restOnesOn(restItemsOf(s), key).length > 0 }
+  // 오늘 쉬기로 한 프로젝트(LHT-057) — 미리 하기 후보에서 뺀다
+  const restedTodayIds = computed(() => restOnesOn(restItemsOf(scheduleFor(todayKey.value)), todayKey.value).filter((r) => r.itemType === 'project').map((r) => r.itemId))
   const restUsedToday = computed(() => restUsedOn(todayKey.value))
   const projectOf = (id: string) => plan.value?.projects.find((x) => x.id === id)
   const routineOf = (id: string) => plan.value?.routines.find((x) => x.id === id)
@@ -195,6 +197,7 @@ export function usePlanBoard() {
       // 오늘 할 일 수(todayTotal)와 같은 칸만 센다 — 계획에서 빠진 칸은 끝낸 것으로 넘긴다
       todayItemDone: (it) => !(it.itemType === 'project' ? projectOf(it.itemId) : routineOf(it.itemId))
         || itemDone(it as WeeklyScheduleItem, todayKey.value),
+      restedIds: restedTodayIds.value,
     }).flatMap((c) => {
       const p = projectOf(c.projectId)
       if (!p) return []

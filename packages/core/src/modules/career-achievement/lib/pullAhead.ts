@@ -106,6 +106,7 @@ export function homePullAhead(o: {
   isDone: (projectId: string, date: string) => boolean
   hasUndoneThisWeek: (projectId: string) => boolean
   todayItemDone: (it: AheadItem) => boolean             // 오늘 그 칸을 끝냈나(진도·과정은 완료 기록, 루틴은 체크)
+  restedIds?: string[]                                   // 오늘 쉬기로 한 프로젝트(LHT-057) — 방금 쉰 일이 '미리 해 둘 수 있어요'에 나오지 않게
 }): AheadCandidate[] {
   if (!o.running || !o.weekEnd) return []
   const todayItems = o.itemsOn(o.today)
@@ -118,7 +119,7 @@ export function homePullAhead(o: {
     if (key > o.weekEnd) break
     laterDays.push({ date: key, items: o.itemsOn(d) })
   }
-  const skip = new Set(o.sessions.filter((s) => s.date === o.todayKey).map((s) => s.itemId))
+  const skip = new Set([...o.sessions.filter((s) => s.date === o.todayKey).map((s) => s.itemId), ...(o.restedIds ?? [])])
   return pullAheadCandidates({
     todayKey: o.todayKey, todayItems, laterDays, projectOf: o.projectOf, skip, isDone: o.isDone, hasUndoneThisWeek: o.hasUndoneThisWeek,
   })

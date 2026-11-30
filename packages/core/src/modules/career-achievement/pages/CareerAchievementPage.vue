@@ -103,13 +103,16 @@
             v-for="(t, i) in visiblePending" :key="t.key" class="ah-task"
             :class="{ 'ah-task--next': i === 0 }"
           >
-            <span class="ah-task__chip" :style="t.chipStyle"><AppIcon :name="t.icon" /></span>
-            <div class="ah-task__body">
-              <span v-if="t.session" class="ah-task__eyebrow">잠시 멈춤</span>
-              <span v-else-if="i === 0" class="ah-task__eyebrow">지금 할 일</span>
-              <span class="ah-task__name"><PeriodTag v-if="t.type === 'period'" /> {{ t.name }}</span>
-              <span class="ah-task__focus">{{ t.sub }}</span>
-            </div>
+            <!-- 이름 쪽을 누르면 작은 메뉴(LHT-057 '오늘 할 일 하나만 쉬기' ⚑1) — 오른쪽 버튼은 지금처럼 바로 -->
+            <button type="button" class="ah-task__main" aria-haspopup="dialog" @click="openTaskMenu(t)">
+              <span class="ah-task__chip" :style="t.chipStyle"><AppIcon :name="t.icon" /></span>
+              <span class="ah-task__body">
+                <span v-if="t.session" class="ah-task__eyebrow">잠시 멈춤</span>
+                <span v-else-if="i === 0" class="ah-task__eyebrow">지금 할 일</span>
+                <span class="ah-task__name"><PeriodTag v-if="t.type === 'period'" /> {{ t.name }}</span>
+                <span class="ah-task__focus">{{ t.sub }}</span>
+              </span>
+            </button>
             <button v-if="t.session" type="button" class="ah-task__btn" @click="resumeFocus(t.session)">이어 하기</button>
             <button v-else-if="t.type === 'project'" type="button" class="ah-task__btn" @click="startProject(t.project!)">시작</button>
             <!-- 집중모드를 켠 루틴(2026-11-26 #95)은 '완료' 대신 '시작' 하나(오너: 둘 다 있는 건 별로) -->
@@ -133,6 +136,21 @@
                 :aria-pressed="true" @click.stop="tapFinished(t)"
               ><AppIcon name="ui-check" /> 완료</button>
               <button v-else type="button" class="ah-task__state" aria-haspopup="dialog" @click.stop="tapFinished(t)"><AppIcon name="ui-check" /> 완료</button>
+            </li>
+          </ul>
+        </template>
+
+        <!-- 쉬어 가는 할 일(LHT-057) — 오늘 쉬기로 한 줄 + 쉬기 취소(그날 안에만, 결산을 마친 주는 숨김). 하루 쉬기를 한 날은 쉬는 날 카드가 함께 보인다 -->
+        <template v-if="!restToday && rest.one.restedLines.value.length">
+          <p class="ah-today__divider">{{ REST_COPY.oneGroup(rest.one.restedLines.value.length) }}</p>
+          <ul class="ah-list ah-list--done">
+            <li v-for="l in rest.one.restedLines.value" :key="l.key" class="ah-task ah-task--rested">
+              <span class="ah-task__chip" :style="l.chip"><AppIcon :name="l.icon" /></span>
+              <div class="ah-task__body">
+                <span class="ah-task__name">{{ l.name }}</span>
+                <span class="ah-task__focus">{{ l.label }}</span>
+              </div>
+              <button v-if="!rest.one.weekReviewed.value" type="button" class="ah-task__undo" :disabled="oneBusy" @click="undoOne(l.one)">{{ REST_COPY.oneUndo }}</button>
             </li>
           </ul>
         </template>
@@ -246,7 +264,7 @@
       </section>
 
       <!-- '오늘 하루는 쉴래요'(#107 ⚑1) — 맨 아래 작은 회색 글자. 2번을 다 쓴 주는 '모두 썼어요 · 일정 조정하기'(components/RestDayFooter) -->
-      <RestDayFooter :rest="rest" :streak="streak" :week-word="weekWord" />
+      <RestDayFooter ref="dayFooter" :rest="rest" :streak="streak" :week-word="weekWord" />
 
     </template>
 
@@ -259,6 +277,12 @@
     />
 
     <AddProjectSheet :open="addOpen" @close="addOpen = false" />
+
+    <!-- 안 끝낸 줄 메뉴(LHT-057) — 원래 버튼과 같은 일 · 오늘은 쉬어 가기 -->
+    <TaskMenuSheet
+      :open="!!taskRow" :name="taskRow?.name ?? ''" :sub="taskRow?.sub ?? ''" :primary="taskPrimary" :menu="taskMenu" :busy="oneBusy"
+      @primary="taskPrimaryRun" @rest="restTask" @adjust="goAdjust" @close="taskRow = null"
+    />
 
     <!-- 끝낸 줄 메뉴·완료 취소 확인 판(#101) -->
     <DoneMenuSheet
@@ -327,6 +351,7 @@ import RestDayCard from '../components/RestDayCard.vue'
 import RestDayFooter from '../components/RestDayFooter.vue'
 import { useRestDay } from '../composables/useRestDay'
 import { REST_COPY } from '../lib/restCopy'
+import TaskMenuSheet from '../components/TaskMenuSheet.vue'
 
 const router = useRouter()
 const goRoadmap = () => router.push({ name: 'Career Achievement Roadmap' })
@@ -494,6 +519,59 @@ async function confirmUndo() {
   undoRow.value = null
 }
 
+// ── 안 끝낸 줄 메뉴 · 할 일 하나만 쉬기(2026-11-30 LHT-057 — 인계서 4-1) ──
+const taskRow = ref<TodayRow | null>(null)
+const oneBusy = ref(false)
+const dayFooter = ref<{ openSheet: () => void } | null>(null)
+const taskMenu = computed(() => (taskRow.value ? rest.one.menuOf(taskRow.value) : null))
+const taskPrimary = computed<'start' | 'done' | 'resume'>(() => {
+  const t = taskRow.value
+  if (!t) return 'start'
+  if (t.session) return 'resume'
+  if (t.type === 'project' || (t.type === 'routine' && t.routine && routineFocusable(t.routine))) return 'start'
+  return 'done'
+})
+function openTaskMenu(t: TodayRow) { taskRow.value = t }
+// 첫 줄 — 그 줄의 원래 버튼과 같은 일
+function taskPrimaryRun() {
+  const t = taskRow.value
+  taskRow.value = null
+  if (!t) return
+  if (t.session) resumeFocus(t.session)
+  else if (t.type === 'project') startProject(t.project!)
+  else if (t.type === 'routine' && t.routine && routineFocusable(t.routine)) startRoutine(t.routine)
+  else toggleRow(t)
+}
+function goAdjust() {
+  taskRow.value = null
+  router.push({ name: 'Career Achievement Weekly Schedule' })
+}
+// 쉬기를 누른 직후에는 주간결산 팝업을 띄우지 않는다 — 다음에 홈에 올 때(R1 · ◇E). 이 화면을 떠나면 다시 false
+const restedJustNow = ref(false)
+async function restTask() {
+  const t = taskRow.value
+  const m = taskMenu.value
+  if (!t || !m || oneBusy.value) return
+  // 남은 칸이 그것 하나뿐이고 오늘 끝낸 칸이 없으면 하루 쉬기로 잇는다(⚑6 — 하루 쉬기로 센다)
+  if (m.state === 'day') { taskRow.value = null; dayFooter.value?.openSheet(); return }
+  if (m.state !== 'ok') return
+  oneBusy.value = true
+  const ok = await rest.one.restOne(t).catch(() => false)
+  oneBusy.value = false
+  if (!ok) { showToast(REST_COPY.oneSaveFail); return }   // 메뉴를 닫지 않는다
+  taskRow.value = null
+  restedJustNow.value = true
+  const one = rest.one.restedLines.value.find((l) => l.id === t.id && (l.one.itemType === 'routine') === (t.type === 'routine'))?.one
+  showToast(REST_COPY.oneToast, 3000, one ? { label: REST_COPY.oneToastUndo, run: () => { void undoOne(one) } } : undefined)
+}
+async function undoOne(one: Parameters<typeof rest.one.undoOne>[0]) {
+  if (oneBusy.value) return
+  oneBusy.value = true
+  const ok = await rest.one.undoOne(one).catch(() => false)
+  oneBusy.value = false
+  showToast(ok ? REST_COPY.oneUndoToast : REST_COPY.oneUndoFail)
+}
+
 const held = computed(() => heldSessions.value.map((s) => {
   if (s.itemType === 'routine') {
     return {
@@ -525,8 +603,8 @@ const reviewDone = computed(() => !!rs.value?.done.value)
 // 버튼은 시작일 하루만(미뤘을 때), 결산을 마쳤으면 없다
 const showReviewButton = computed(() => moment.value?.day === 'start' && !reviewDone.value)
 const promptOpen = ref(false)
-watch([moment, todayTotal, todayDone, loading, () => rs.value?.loaded.value, restToday], () => {
-  if (loading.value || !rs.value || !rs.value.loaded.value) return
+watch([moment, todayTotal, todayDone, loading, () => rs.value?.loaded.value, restToday, restedJustNow], () => {
+  if (loading.value || !rs.value || !rs.value.loaded.value || restedJustNow.value) return
   if (shouldPromptReview(moment.value, { todayTotal: todayTotal.value, todayDone: todayDone.value, prompted: rs.value.prompted.value, done: rs.value.done.value, rest: restToday.value })) {
     promptOpen.value = true
     rs.value.markPrompted()
@@ -561,6 +639,7 @@ const shown = ref(false)
 onMounted(async () => {
   await load()
   if (afterLoad()) return
+  void rest.one.tidyOnes().catch(() => {})   // 쉬기로 한 진도 칸을 오늘 끝냈으면 그 기록을 정리(LHT-057)
   requestAnimationFrame(() => requestAnimationFrame(() => { shown.value = true }))
 })
 </script>

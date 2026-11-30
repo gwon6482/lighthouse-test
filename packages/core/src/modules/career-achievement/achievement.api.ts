@@ -81,7 +81,9 @@ export async function upsertCurriculum(
 // ── 주간결산(2026-10-30) ─────────────────────────────────
 export interface WeeklyReviewStats { planned: number; done: number; percent: number; fullDays: number; workDays: number; minutes: number; photos: number; streak: number; progressBefore: number; progressAfter: number; gainItems: number
   // 쉬어 간 날(2026-11-30 #107) — 옛 결산에는 없다(서버 기본 0)
-  restDays?: number; restSkipped?: number; restMoved?: number; restMovedDone?: number; restLate?: number }
+  restDays?: number; restSkipped?: number; restMoved?: number; restMovedDone?: number; restLate?: number
+  // 쉬어 간 할 일(2026-11-30 LHT-057) · 계산 판(없으면 1)
+  restItems?: number; restItemsSkipped?: number; restItemsMovedDone?: number; calc?: number }
 export interface WeeklyReviewDto {
   planId: string; weekStart: string; weekEnd: string; weekNo: number | null
   promptedAt: string | null; completedAt: string | null

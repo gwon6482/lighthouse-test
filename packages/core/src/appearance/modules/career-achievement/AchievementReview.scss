@@ -51,6 +51,20 @@ $rest-ink: #1F6FA3;
 .wv-rest { display: grid; gap: 2px; margin: -4px 4px 0; justify-items: start;
   &__line { margin: 0; font-size: $fs-xs; color: $color-text-secondary; }
   &__link { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: $fs-xs; font-weight: $fw-semibold; color: $color-text-secondary; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } }
+// 쉬어 간 할 일 묶음(2026-11-30 LHT-057 ⚑7) — 이름·쉰 요일·결과만. '못 했어요'는 흐린 회색(경고색 금지, 넘치면 둘째 줄 — R4)
+.wv-one { margin: 2px 4px 0;
+  &__head { margin: 0 0 4px; font-size: 11px; font-weight: $fw-bold; color: $color-text-tertiary; }
+  &__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  &__row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+  &__chip { flex: 0 0 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; font-size: 15px; }
+  &__name { flex: 1; min-width: 0; display: grid; gap: 1px;
+    > span { font-size: $fs-sm; font-weight: $fw-semibold; color: $color-text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { font-size: 11.5px; color: #6B6F76; } }
+  &__res { flex: none; max-width: 52%; display: flex; flex-wrap: wrap; justify-content: flex-end; text-align: right; font-size: 12.5px; font-weight: $fw-bold; color: $color-text;
+    small { font-size: 12px; font-weight: 500; color: #6B6F76; white-space: nowrap; }
+    &--quiet { font-weight: 500; color: #6B6F76; } }
+  &__kept { margin: 4px 0 0; font-size: $fs-xs; color: $color-text-secondary; }
+}
 .wv-late { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px;
   label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; cursor: pointer; }
   input { position: absolute; opacity: 0; width: 1px; height: 1px; }

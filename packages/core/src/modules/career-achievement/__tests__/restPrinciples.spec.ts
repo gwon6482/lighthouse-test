@@ -234,7 +234,7 @@ describe('20. 결산 연속 달성은 이어졌어요(◇H) + 한 줄(D7)', () =
 
 describe('화면 글 — 쓰지 않는 말(법률 조건 ②③ · 4-0)', () => {
   it('REST_COPY 에 건강·상태를 떠올리는 말이 없다', () => {
-    const text = Object.values(REST_COPY).map((v) => (typeof v === 'function' ? v(11) : v)).join(' ')
+    const text = Object.values(REST_COPY).map((v) => (typeof v === 'function' ? (v as (...a: unknown[]) => string)('월', true) + (v as (...a: unknown[]) => string)(11, true) : v)).join(' ')
     for (const w of ['힘든', '지쳤', '무리', '푹 쉬', '컨디션', '회복', '의지', '게으', '완벽']) expect(text).not.toContain(w)
     expect(REST_COPY.weekTop).toBe('이번 주도 끝까지 해냈어요!')
   })

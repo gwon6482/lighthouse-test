@@ -38,7 +38,7 @@
           <!-- 쉬어 간 날이 있는 주는 큰 숫자 옆에 '쉬어 간 날 빼고'(#107 E — 계산은 그대로, 뜻을 밝힌다) -->
           <div class="wv-hero__row">
             <strong class="wv-hero__pct">{{ percent }}<small>%</small></strong>
-            <span v-if="rest.excluded.value" class="wv-hero__def">쉬어 간 날 빼고</span>
+            <span v-if="rest.excluded.value" class="wv-hero__def">{{ rest.excluded.value }}</span>
           </div>
           <span class="wv-hero__sub">계획한 {{ planned }}개 중 {{ done }}개 완료</span>
         </div>
@@ -61,6 +61,18 @@
           <p v-if="rest.line.value" class="wv-rest__line">{{ rest.line.value }}<template v-if="rest.streakKept.value"> · {{ REST_COPY.streakKeptLine }}</template></p>
           <button v-if="rest.lateDays.value.length" type="button" class="wv-rest__link" @click="openLate">쉬어 간 날이 있었나요?</button>
         </div>
+        <!-- 쉬어 간 할 일(LHT-057 ⚑7) — 이름 · '월요일 할 일' · 결과. 하나 쉬기만 있는 주는 맨 아래 '연속 달성은 이어졌어요'(한 주에 한 번 — D7) -->
+        <section v-if="rest.oneLines.value.length" class="wv-one" :aria-label="REST_COPY.oneReviewGroup(rest.oneLines.value.length)">
+          <p class="wv-one__head">{{ REST_COPY.oneReviewGroup(rest.oneLines.value.length) }}</p>
+          <ul class="wv-one__list">
+            <li v-for="l in rest.oneLines.value" :key="l.key" class="wv-one__row">
+              <span class="wv-one__chip" :style="l.chip"><AppIcon :name="l.icon" /></span>
+              <span class="wv-one__name"><span>{{ l.name }}</span><small>{{ l.from }}</small></span>
+              <span class="wv-one__res" :class="{ 'wv-one__res--quiet': l.kind !== 'did' }">{{ l.text }}<small v-if="l.missed"> · {{ REST_COPY.oneMissed }}</small></span>
+            </li>
+          </ul>
+          <p v-if="!rest.line.value && rest.streakKept.value" class="wv-one__kept">{{ REST_COPY.streakKeptLine }}</p>
+        </section>
         <div class="wv-stats">
           <div><strong>{{ fullDays }}<small>/{{ workDays }}일</small></strong><span>다 해낸 날</span></div>
           <div><strong>{{ streak }}일</strong><span>연속 달성</span></div>

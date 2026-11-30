@@ -56,6 +56,8 @@ const props = defineProps<{ rest: ReturnType<typeof useRestDay>; streak: number;
 const router = useRouter()
 const open = ref(false)
 const saving = ref(false)
+// 할 일 메뉴에서 남은 칸이 그것 하나뿐일 때(LHT-057 ⚑6) 이 시트를 연다
+defineExpose({ openSheet: () => { open.value = true } })
 
 // 저장하는 동안·실패하면 시트를 닫지 않는다(ConfirmSheet 는 확인 뒤 닫으려 한다 — 저장 중에는 그 닫기를 받지 않는다)
 async function confirm() {

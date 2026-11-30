@@ -54,6 +54,32 @@ export const restLeft = (days: RestDay[]) => Math.max(0, REST_PER_WEEK - days.le
 export interface RestRow { item: RestItem; kind: 'move' | 'skip'; to?: string; why?: RestWhy; dayCount?: number; passed?: string[]; exam?: boolean }
 export interface RestPlan { rows: RestRow[]; kept: number; items: RestItem[]; day: RestDay }
 
+/** 내일부터 그 주 마지막 날까지 */
+const daysAfter = (today: string, weekEnd: string): string[] => {
+  const days: string[] = []
+  for (let d = addDaysKey(today, 1); d <= weekEnd && days.length < 14; d = addDaysKey(d, 1)) days.push(d)
+  return days
+}
+type Place = { kind: 'skip'; why: RestWhy; exam?: boolean } | { kind: 'move'; to: string; passed: string[] }
+/**
+ * 칸 하나를 놓는 규칙 — 하루 쉬기(restPlan)와 할 일 하나 쉬기(restOnePlan)가 함께 쓴다(2026-11-30 LHT-057 · 인계서 4-2).
+ * next = 그 칸을 뺀 그 주 칸(이미 옮긴 칸 포함). 진도 칸은 그 프로젝트가 없는 가장 가까운 날로, 루틴·과정은 건너뛴다
+ */
+function placeOne(it: RestItem, next: RestItem[], days: string[], planEnd: string | null | undefined, projectOf: (id: string) => RestProject | undefined, late?: boolean): Place {
+  if (it.itemType === 'routine') return { kind: 'skip', why: 'routine' }
+  const p = projectOf(it.itemId) ?? {}
+  if (p.period) return { kind: 'skip', why: 'period' }
+  if (late) return { kind: 'skip', why: 'late' }   // 지나간 날의 진도 칸 — 옮기지 않는다(◇D: 'late')
+  const limit = [planEnd, p.dateEnd, p.examDate].filter((x): x is string => !!x && DATE_RE.test(x)).sort()[0] ?? null
+  const open = days.filter((d) => !limit || d <= limit)
+  const to = open.find((d) => !next.some((x) => x.itemType === 'project' && x.itemId === it.itemId && x.date === d))
+  if (!to) {
+    const why: RestWhy = days.length && !open.length ? 'deadline' : 'full'
+    return { kind: 'skip', why, ...(why === 'deadline' && p.examDate ? { exam: true } : {}) }
+  }
+  return { kind: 'move', to, passed: open.slice(0, open.indexOf(to)) }
+}
+
 /**
  * 오늘 쉬어 가면 — 시트의 줄(rows)과 저장할 칸 목록(items)·쉬어 간 날 항목(day).
  * items 는 그 주의 칸 전부. exists 는 계획에 아직 있는 일인가(오늘 할 일 수와 같은 셈), isDone 은 그 칸을 그날 끝냈나
@@ -79,25 +105,17 @@ export function restPlan(o: {
   // 오늘의 남은 칸·계획에 없는 칸을 빼고 시작한다 — 끝낸 칸만 오늘에 남는다
   const drop = new Set(todayItems.filter((it) => !o.exists(it) || !o.isDone(it)))
   let next = o.items.filter((it) => !drop.has(it))
-  const days: string[] = []
-  for (let d = addDaysKey(o.today, 1); d <= o.weekEnd && days.length < 14; d = addDaysKey(d, 1)) days.push(d)
+  const days = daysAfter(o.today, o.weekEnd)
   for (const it of left) {
-    const skip = (why: RestWhy, exam = false) => {
-      rows.push({ item: it, kind: 'skip', why, ...(exam ? { exam } : {}) })
-      skipped.push({ itemType: it.itemType, itemId: it.itemId, ...(it.curriculumWeek != null ? { curriculumWeek: it.curriculumWeek } : {}), why })
+    const pl = placeOne(it, next, days, o.planEnd, o.projectOf, o.late)
+    if (pl.kind === 'skip') {
+      rows.push({ item: it, kind: 'skip', why: pl.why, ...(pl.exam ? { exam: true } : {}) })
+      skipped.push({ itemType: it.itemType, itemId: it.itemId, ...(it.curriculumWeek != null ? { curriculumWeek: it.curriculumWeek } : {}), why: pl.why })
+      continue
     }
-    if (it.itemType === 'routine') { skip('routine'); continue }
-    const p = o.projectOf(it.itemId) ?? {}
-    if (p.period) { skip('period'); continue }
-    if (o.late) { skip('late'); continue }   // 지나간 날의 진도 칸 — 옮기지 않는다(◇D: 'late')
-    const limit = [o.planEnd, p.dateEnd, p.examDate].filter((x): x is string => !!x && DATE_RE.test(x)).sort()[0] ?? null
-    const open = days.filter((d) => !limit || d <= limit)
-    const to = open.find((d) => !next.some((x) => x.itemType === 'project' && x.itemId === it.itemId && x.date === d))
-    if (!to) { const why: RestWhy = days.length && !open.length ? 'deadline' : 'full'; skip(why, why === 'deadline' && !!p.examDate); continue }
-    const m: RestItem = { ...it, date: to, note: restNote(o.today) }
-    next = [...next, m]
-    moved.push({ itemId: it.itemId, to })
-    rows.push({ item: it, kind: 'move', to, passed: open.slice(0, open.indexOf(to)) })
+    next = [...next, { ...it, date: pl.to, note: restNote(o.today) }]
+    moved.push({ itemId: it.itemId, to: pl.to })
+    rows.push({ item: it, kind: 'move', to: pl.to, passed: pl.passed })
   }
   // 그날 할 일 수(A) — 옮긴 뒤 그 날짜의 칸 수(계획에 있는 것만 — 홈의 '0/3'과 같은 수)
   for (const r of rows) if (r.kind === 'move') r.dayCount = next.filter((x) => x.date === r.to && o.exists(x)).length
@@ -110,13 +128,33 @@ export function restPlan(o: {
  * 앞 항목의 to 도 새 자리로 고친다(S2 '옮긴 칸 마침'을 따라가게)
  */
 export function withRestDay(list: RestDay[], day: RestDay): RestDay[] {
-  const chain = new Map(day.moved.map((m) => [m.itemId, m.to]))
-  const out = list.filter((r) => r.date !== day.date).map((r) => {
-    if (r.date >= day.date) return r
-    const fixed = r.moved.map((m) => (m.to === day.date && chain.has(m.itemId) ? { ...m, to: chain.get(m.itemId)! } : m))
+  return [...chainDays(list.filter((r) => r.date !== day.date), day.date, day.moved), day].sort((a, b) => a.date.localeCompare(b.date))
+}
+/** 앞서 쉰 하루 쉬기 기록 가운데 date 로 옮겼던 칸을 또 옮겼으면 to 를 새 자리로 */
+function chainDays(list: RestDay[], date: string, moved: RestMoved[]): RestDay[] {
+  const chain = new Map(moved.map((m) => [m.itemId, m.to]))
+  if (!chain.size) return list
+  const out = list.map((r) => {
+    if (r.date >= date) return r
+    const fixed = r.moved.map((m) => (m.to === date && chain.has(m.itemId) ? { ...m, to: chain.get(m.itemId)! } : m))
     return fixed.some((m, i) => m !== r.moved[i]) ? { ...r, moved: fixed } : r
   })
-  return [...out, day].sort((a, b) => a.date.localeCompare(b.date))
+  return out.some((r, i) => r !== list[i]) ? out : list   // 바뀐 게 없으면 같은 배열(부르는 쪽이 보낼지 정한다)
+}
+/**
+ * 앞서 쉰 할 일 하나 쉬기 기록(restItems) 가운데 date 로 옮겼던 칸을 또 옮겼으면 to 를 새 자리로(LHT-057 — 두 목록을 함께 따라간다).
+ * 하루 쉬기 저장 길(restNow)·하나 쉬기(withRestOne)가 부른다. 바뀐 게 없으면 같은 배열
+ */
+export function chainOnes(list: RestOne[], date: string, moved: RestMoved[]): RestOne[] {
+  const chain = new Map(moved.map((m) => [m.itemId, m.to]))
+  if (!chain.size) return list
+  let changed = false
+  const out = list.map((r) => {
+    if (r.date >= date || r.itemType !== 'project' || r.to !== date || !chain.has(r.itemId)) return r
+    changed = true
+    return { ...r, to: chain.get(r.itemId)! }
+  })
+  return changed ? out : list
 }
 
 /**
@@ -126,16 +164,26 @@ export function withRestDay(list: RestDay[], day: RestDay): RestDay[] {
 export function undoRest(o: {
   items: RestItem[]
   restDays: RestDay[]
+  /** 할 일 하나 쉬기 기록(LHT-057) — 앞서 하나 쉬기로 오늘로 옮겨 온 칸도 따라간다 */
+  restItems?: RestOne[]
   today: string
   exists: (it: Pick<RestItem, 'itemType' | 'itemId'>) => boolean
   isDoneOn: (it: Pick<RestItem, 'itemType' | 'itemId'>, date: string) => boolean
   newId: () => string
-}): { items: RestItem[]; restDays: RestDay[] } | null {
+}): { items: RestItem[]; restDays: RestDay[]; restItems: RestOne[] } | null {
   const day = o.restDays.find((r) => r.date === o.today && !r.late)
   if (!day) return null
   const others = o.restDays.filter((r) => r !== day)
-  // 앞서 쉬어 간 날에서 오늘로 옮겨 왔던 칸 — 되돌리면 그 표시로
-  const cameFrom = (itemId: string) => others.find((r) => r.date < o.today && r.moved.some((m) => m.itemId === itemId && (m.to === o.today || day.moved.some((x) => x.itemId === itemId && x.to === m.to))))?.date ?? null
+  const ones = o.restItems ?? []
+  // 앞서 쉬어 간 날(하루·할 일 하나)에서 오늘로 옮겨 왔던 칸 — 되돌리면 그 표시로
+  const cameFrom = (itemId: string) => {
+    const hit = (to: string) => to === o.today || day.moved.some((x) => x.itemId === itemId && x.to === to)
+    const dates = [
+      ...others.filter((r) => r.date < o.today && r.moved.some((m) => m.itemId === itemId && hit(m.to))).map((r) => r.date),
+      ...ones.filter((r) => r.date < o.today && r.itemType === 'project' && r.itemId === itemId && !!r.to && hit(r.to)).map((r) => r.date),
+    ].sort()
+    return dates[dates.length - 1] ?? null
+  }
   const back = new Set<RestItem>()
   for (const m of day.moved) {
     const it = o.items.find((x) => x.itemType === 'project' && x.itemId === m.itemId && x.date === m.to && restFromNote(x.note) === o.today)
@@ -159,7 +207,98 @@ export function undoRest(o: {
     const fixed = r.moved.map((m) => (backIds.has(m.itemId) && day.moved.some((x) => x.itemId === m.itemId && x.to === m.to) ? { ...m, to: o.today } : m))
     return fixed.some((m, i) => m !== r.moved[i]) ? { ...r, moved: fixed } : r
   })
-  return { items, restDays }
+  const restItems = ones.map((r) => (r.date < o.today && r.itemType === 'project' && backIds.has(r.itemId) && day.moved.some((x) => x.itemId === r.itemId && x.to === r.to) ? { ...r, to: o.today } : r))
+  return { items, restDays, restItems }
+}
+
+// ── 할 일 하나 쉬기(2026-11-30 LHT-057 — 인계서 workspace reviews/2026-11-30-skip-one-task-handoff.md 4-1·4-2) ──
+// 칸 하나를 놓는 규칙은 하루 쉬기와 같다(placeOne). 기록은 주간 일정 restItems(하루 쉬기 restDays 와 따로 — 옛 앱은 restDays 를 모두 '하루 쉰 날'로 읽는다).
+// 한 주 REST_ITEMS_PER_WEEK 개(하루 쉬기 2번과 따로 센다 — ⚑5·⚑13). 횟수는 앱이 본다(서버는 모양만)
+export const REST_ITEMS_PER_WEEK = 2
+export type RestOneWhy = 'routine' | 'period' | 'full' | 'deadline'
+/** 쉬어 간 할 일 기록 하나(서버 WeeklySchedule.restItems — 누른 시각은 서버만 갖고 내려오지 않는다) */
+export interface RestOne { date: string; itemType: 'project' | 'routine'; itemId: string; curriculumWeek?: number | null; to?: string; why?: RestOneWhy }
+export const restItemsOf = (s?: { restItems?: RestOne[] | null } | null): RestOne[] => (s && Array.isArray(s.restItems) ? s.restItems : [])
+export const restOnesOn = (list: RestOne[], date: string) => list.filter((r) => r.date === date)
+export const restOneLeft = (list: RestOne[]) => Math.max(0, REST_ITEMS_PER_WEEK - list.length)
+const sameOne = (a: Pick<RestOne, 'date' | 'itemType' | 'itemId'>, b: Pick<RestOne, 'date' | 'itemType' | 'itemId'>) => a.date === b.date && a.itemType === b.itemType && a.itemId === b.itemId
+
+/**
+ * 오늘 그 칸 하나를 쉬어 가면 — 메뉴의 줄(row), 저장할 칸 목록(items), 기록(one). 오늘 그 칸이 없으면 null.
+ * 진도 칸은 그 프로젝트가 없는 가장 가까운 날로(note 'rest:<오늘>', 목록 맨 뒤), 루틴·과정은 그날 칸만 뺀다
+ */
+export function restOnePlan(o: {
+  items: RestItem[]
+  target: Pick<RestItem, 'itemType' | 'itemId'>
+  today: string
+  weekEnd: string
+  planEnd?: string | null
+  exists: (it: RestItem) => boolean
+  projectOf: (id: string) => RestProject | undefined
+}): { row: RestRow; items: RestItem[]; one: RestOne } | null {
+  const it = o.items.find((x) => x.date === o.today && x.itemType === o.target.itemType && x.itemId === o.target.itemId)
+  if (!it) return null
+  let next = o.items.filter((x) => x !== it)
+  const pl = placeOne(it, next, daysAfter(o.today, o.weekEnd), o.planEnd, o.projectOf)
+  const base: RestOne = { date: o.today, itemType: it.itemType, itemId: it.itemId, ...(it.curriculumWeek != null ? { curriculumWeek: it.curriculumWeek } : {}) }
+  if (pl.kind === 'move') {
+    next = [...next, { ...it, date: pl.to, note: restNote(o.today) }]
+    const row: RestRow = { item: it, kind: 'move', to: pl.to, passed: pl.passed, dayCount: next.filter((x) => x.date === pl.to && o.exists(x)).length }
+    return { row, items: next, one: { ...base, to: pl.to } }
+  }
+  const row: RestRow = { item: it, kind: 'skip', why: pl.why, ...(pl.exam ? { exam: true } : {}) }
+  return { row, items: next, one: { ...base, why: pl.why as RestOneWhy } }
+}
+
+/** 기록을 넣는다(같은 날·같은 일은 바꿔 끼움) + 앞 기록(하루 쉬기·하나 쉬기)의 to 를 새 자리로 따라간다 */
+export function withRestOne(restDays: RestDay[], restItems: RestOne[], one: RestOne): { restDays: RestDay[]; restItems: RestOne[] } {
+  const moved = one.to ? [{ itemId: one.itemId, to: one.to }] : []
+  const list = [...restItems.filter((r) => !sameOne(r, one)), one].sort((a, b) => a.date.localeCompare(b.date))
+  return { restDays: chainDays(restDays, one.date, moved), restItems: chainOnes(list, one.date, moved) }
+}
+
+/**
+ * 쉬기 취소(그 기록의 날짜가 오늘일 때만 — 부르는 쪽이 본다). 옮긴 칸이면 'rest:<오늘>'이 적힌 아직 안 끝낸 그 칸을 오늘로 되돌리고
+ * (오늘에 그 프로젝트 칸이 이미 있거나 옮겨 간 날에 이미 끝냈으면 되돌리지 않고 기록만 지운다), 건너뛴 칸이면 오늘 칸을 다시 넣는다(계획에 아직 있는 것만).
+ * 되돌린 칸의 표시는 앞서 쉰 날에서 온 칸이면 그 날, 아니면 비운다. 앞 기록의 to 를 고쳐 두었으면 오늘로 되돌린다
+ */
+export function undoRestOne(o: {
+  items: RestItem[]
+  restDays: RestDay[]
+  restItems: RestOne[]
+  one: RestOne
+  exists: (it: Pick<RestItem, 'itemType' | 'itemId'>) => boolean
+  isDoneOn: (it: Pick<RestItem, 'itemType' | 'itemId'>, date: string) => boolean
+  newId: () => string
+}): { items: RestItem[]; restDays: RestDay[]; restItems: RestOne[] } {
+  const { one } = o
+  const today = one.date
+  const ones = o.restItems.filter((r) => !sameOne(r, one))
+  const hit = (to?: string) => !!to && (to === today || (!!one.to && to === one.to))
+  const cameFrom = () => {
+    const dates = [
+      ...o.restDays.filter((r) => r.date < today && r.moved.some((m) => m.itemId === one.itemId && hit(m.to))).map((r) => r.date),
+      ...ones.filter((r) => r.date < today && r.itemType === 'project' && r.itemId === one.itemId && hit(r.to)).map((r) => r.date),
+    ].sort()
+    return dates[dates.length - 1] ?? null
+  }
+  let items = o.items
+  let back = false
+  if (one.to) {
+    const it = o.items.find((x) => x.itemType === 'project' && x.itemId === one.itemId && x.date === one.to && restFromNote(x.note) === today)
+    back = !!it && !o.isDoneOn(it, one.to) && !o.items.some((x) => x.itemType === 'project' && x.itemId === one.itemId && x.date === today)
+    if (back) { const from = cameFrom(); items = o.items.map((x) => (x === it ? { ...x, date: today, note: from ? restNote(from) : '' } : x)) }
+  } else if (o.exists(one) && !o.items.some((x) => x.itemType === one.itemType && x.itemId === one.itemId && x.date === today)) {
+    const from = one.itemType === 'project' ? cameFrom() : null
+    items = [...o.items, { id: o.newId(), itemType: one.itemType, itemId: one.itemId, date: today, curriculumWeek: one.curriculumWeek ?? null, note: from ? restNote(from) : '' }]
+  }
+  if (!back) return { items, restDays: o.restDays, restItems: ones }
+  const restDays = o.restDays.map((r) => {
+    if (r.date >= today) return r
+    const fixed = r.moved.map((m) => (m.itemId === one.itemId && m.to === one.to ? { ...m, to: today } : m))
+    return fixed.some((m, i) => m !== r.moved[i]) ? { ...r, moved: fixed } : r
+  })
+  return { items, restDays, restItems: ones.map((r) => (r.date < today && r.itemType === 'project' && r.itemId === one.itemId && r.to === one.to ? { ...r, to: today } : r)) }
 }
 
 // ── 화면 글(해요체 · 시안 3판 + 진로상담 2차 · 사용성 QA 반영 2026-11-30) ──
@@ -275,14 +414,19 @@ export function lateCandidates(days: { key: string; planned: number; done: numbe
  * 옮긴 칸의 최종 자리(데이터 평가 4(g)) — 옮겨 간 날에 그 칸을 또 쉬었으면 이어진 순서를 따라간다.
  * 거기서 건너뛰었으면 null(최종 결과 = 건너뜀). withRestDay 가 앞 기록의 to 를 고쳐 두지만, 옛 기록·다른 목록(restItems)도 같은 길로 본다
  */
-export function finalTo(restDays: { date: string; moved: RestMoved[]; skipped: { itemType: string; itemId: string }[] }[], itemId: string, to: string): string | null {
+export interface RestRec { date: string; moved: RestMoved[]; skipped: { itemType: string; itemId: string }[] }
+/** 하루 쉬기 기록과 할 일 하나 쉬기 기록을 같은 꼴로(서버 scripts/rest-day-stats.js oneAsRec 와 같다) */
+export const restRecs = (restDays: RestDay[], restItems: RestOne[] = []): RestRec[] => [
+  ...restDays,
+  ...restItems.map((o) => (o.to ? { date: o.date, moved: [{ itemId: o.itemId, to: o.to }], skipped: [] } : { date: o.date, moved: [], skipped: [{ itemType: o.itemType, itemId: o.itemId }] })),
+]
+export function finalTo(recs: RestRec[], itemId: string, to: string): string | null {
   let cur = to
   for (let i = 0; i < 14; i += 1) {
-    const r = restDays.find((x) => x.date === cur)
-    if (!r) return cur
-    const m = r.moved.find((x) => x.itemId === itemId)
-    if (m && m.to !== cur) { cur = m.to; continue }
-    if (r.skipped.some((x) => x.itemType === 'project' && x.itemId === itemId)) return null
+    const on = recs.filter((x) => x.date === cur)
+    const m = on.flatMap((r) => r.moved).find((x) => x.itemId === itemId && x.to !== cur)
+    if (m) { cur = m.to; continue }
+    if (on.some((r) => r.skipped.some((x) => x.itemType === 'project' && x.itemId === itemId))) return null
     return cur
   }
   return cur
@@ -294,15 +438,40 @@ export function finalTo(restDays: { date: string; moved: RestMoved[]; skipped: {
  * ⚠️ 2026-11-30(v0.1.59)부터 이 정의를 바꾸기 전까지 저장된 restMovedDone 은 옛 정의(쉰 날 뒤 ~ 주 끝에 한 번이라도 끝냄)다 —
  *    stats.calc 가 없거나 1이면 옛 정의(◇I, 데이터 평가 5)
  */
-export function restStats(restDays: RestDay[], movedDone: (itemId: string, to: string) => boolean) {
+export function restStats(restDays: RestDay[], movedDone: (itemId: string, to: string) => boolean, restItems: RestOne[] = []) {
+  const recs = restRecs(restDays, restItems)
   let restSkipped = 0; let restMoved = 0; let restMovedDone = 0; let restLate = 0
   for (const r of restDays) {
     restSkipped += r.skipped.length
     restMoved += r.moved.length
-    restMovedDone += r.moved.filter((m) => { const t = finalTo(restDays, m.itemId, m.to); return !!t && movedDone(m.itemId, t) }).length
+    restMovedDone += r.moved.filter((m) => { const t = finalTo(recs, m.itemId, m.to); return !!t && movedDone(m.itemId, t) }).length
     if (r.late) restLate += 1
   }
   return { restDays: restDays.length, restSkipped, restMoved, restMovedDone, restLate }
 }
+/**
+ * 결산 통계 칸 3개(LHT-057, 서버 WeeklyReview.stats) — restItems = 그 주에 쉬어 간 할 일 수 · restItemsSkipped = 그 가운데 건너뛴 칸
+ * ('원래 계획 대비' = done / (planned + restSkipped + restItemsSkipped)) · restItemsMovedDone = 옮긴 칸 가운데 최종 to 날에 끝낸 수(D1)
+ */
+export function restOneStats(restDays: RestDay[], restItems: RestOne[], movedDone: (itemId: string, to: string) => boolean) {
+  const recs = restRecs(restDays, restItems)
+  return {
+    restItems: restItems.length,
+    restItemsSkipped: restItems.filter((r) => !r.to).length,
+    restItemsMovedDone: restItems.filter((r) => { if (!r.to) return false; const t = finalTo(recs, r.itemId, r.to); return !!t && movedDone(r.itemId, t) }).length,
+  }
+}
 /** 결산 계산 판(◇I · D4) — 2 = 연속 달성 ⚑11 · 다 해낸 날 R6 · 옮긴 칸 마침 D1(2026-11-30 LHT-057). 서버 stats.calc 에 저장(없으면 1) */
 export const REVIEW_CALC = 2
+
+// ── 할 일 하나 쉬기 — 결산 묶음의 결과(⚑7 · ◇C · R4) ──
+/**
+ * 결산 묶음 한 줄의 결과 — kind: did('화요일에 했어요') · moved('화요일로 옮겼어요', missed 면 ' · 못 했어요' 덧붙임) · skipped('건너뛰었어요' · 과정은 '기록을 비웠어요').
+ * final = 이어진 순서를 따라간 최종 자리(finalTo — null 이면 건너뜀), done = 그날 끝냄(ahead:<final> 포함). 못 했어요는 그날이 지났을 때만
+ */
+export function restOneResult(o: { one: RestOne; final: string | null; done: boolean; today: string; period?: boolean }): { kind: 'did' | 'moved' | 'skipped'; dow: string; missed: boolean; period: boolean } {
+  if (!o.one.to || !o.final) return { kind: 'skipped', dow: '', missed: false, period: !o.one.to && (o.one.why === 'period' || !!o.period) }
+  const dow = dowOfKey(o.final)
+  if (o.done) return { kind: 'did', dow, missed: false, period: false }
+  return { kind: 'moved', dow, missed: o.final < o.today, period: false }
+}

@@ -35,4 +35,37 @@ export const REST_COPY = {
   weekTop: '이번 주도 끝까지 해냈어요!',
   /** 요일 줄 아래 한 줄 뒤에 붙인다 — 연속 달성이 그 주의 쉬어 간 날을 지나 이어졌을 때만(◇H). 한 주에 한 번 */
   streakKeptLine: '연속 달성은 이어졌어요',
+
+  // ── 할 일 하나 쉬기(LHT-057 · 인계서 4-1) ──
+  oneMenuRest: '오늘은 쉬어 가기',
+  /** 메뉴 첫 줄 — 그 줄의 원래 버튼과 같은 일 */
+  oneMenuStart: '시작하기',
+  oneMenuDone: '완료하기',
+  oneMenuResume: '이어 하기',
+  oneMenuClose: '닫기',
+  /** 하루 쉬기의 '번'과 헷갈리지 않게 '개'(⚑5) */
+  oneLimit: (weekWord: string) => `할 일은 ${weekWord === '첫 주' ? '첫 주' : '한 주'}에 2개까지`,
+  oneNth: (n: number) => `이번이 ${n}개째`,
+  oneUsed: '이번 주에 모두 썼어요',
+  dayUsedAll: '이번 주 쉬어 가기를 모두 썼어요',
+  adjust: '일정 조정하기',
+  /** 홈 '쉬어 가는 할 일' 묶음 */
+  oneGroup: (n: number) => `쉬어 가는 할 일 ${n}개`,
+  oneUndo: '쉬기 취소',
+  oneToast: '쉬어 가기로 했어요',
+  oneToastUndo: '취소',
+  oneUndoToast: '쉬기를 취소했어요',
+  oneSaveFail: '쉬어 가기를 저장하지 못했어요. 잠시 뒤 다시 해 주세요',
+  oneUndoFail: '쉬기 취소를 저장하지 못했어요. 잠시 뒤 다시 해 주세요',
+  /** 주간결산 '쉬어 간 할 일' 묶음(⚑7) — 이름·쉰 요일·결과만(법률 조건) */
+  oneReviewGroup: (n: number) => `쉬어 간 할 일 ${n}개`,
+  oneReviewFrom: (dow: string) => `${dow}요일 할 일`,
+  oneDid: (dow: string) => `${dow}요일에 했어요`,
+  oneMovedTo: (dow: string) => `${dow}요일로 옮겼어요`,
+  /** 옮긴 날에 못 한 경우 덧붙인다(R4 — 흐린 회색, 경고색 금지, 넘치면 둘째 줄). '안 했어요'는 본인이 고른 것으로 읽혀 쓰지 않는다 */
+  oneMissed: '못 했어요',
+  oneSkipped: '건너뛰었어요',
+  onePeriodSkipped: '기록을 비웠어요',
+  /** 큰 숫자 옆 표시 — 하루 쉬기·건너뛴 할 일이 있을 때 */
+  excluded: (day: boolean, one: boolean) => (day && one ? '쉬어 간 날·할 일 빼고' : one ? '쉬어 간 할 일 빼고' : day ? '쉬어 간 날 빼고' : ''),
 } as const
