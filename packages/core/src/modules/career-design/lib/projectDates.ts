@@ -89,6 +89,15 @@ export function beforeStartOn(p: Pick<Project, 'startOn'>, dateKey: string, star
   return weekOfDate(ctx.startDate, parseDateKey(p.startOn)!, ctx.reviewDay) === startWeek
 }
 
+/**
+ * 그 걸음이 실제로 시작하는 날 — 시작일만 정한 걸음(startOn)이 놓인 첫 주 안에 있으면 그날, 아니면 null(주 첫날부터).
+ * 로드맵이 '11/24~'(주 첫날) 대신 '11/27~'로 보이게 쓴다(2026-11-30 #112 ⑥). 주 배치·주 수는 그대로(첫 주는 시작일부터 짧은 주)
+ */
+export function startOnInWeek(p: Pick<Project, 'startOn'>, startWeek: number | undefined, ctx: DatedCtx): string | null {
+  if (!isDateKey(p.startOn) || startWeek == null || !ctx.startDate) return null
+  return weekOfDate(ctx.startDate, parseDateKey(p.startOn)!, ctx.reviewDay) === startWeek ? p.startOn : null
+}
+
 /** 날짜 걸음의 고정 자리(id → 시작 주, 1부터). only 로 고를 수 있다(주간결산: 아직 시작 안 한 것) */
 export function datedFixed(projects: Project[], ctx: DatedCtx, only: (p: Project) => boolean = () => true): Map<string, number> {
   const out = new Map<string, number>()

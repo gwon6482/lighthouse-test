@@ -6,6 +6,14 @@ export const FOCUS_MIN = 5
 export const FOCUS_MAX = 180
 export const FOCUS_STEP = 5
 
+/** 목표 시간 칩 — 기본 칩에 더할 칩(루틴의 1회 시간·바쁜 날 최소)을 섞어 짧은 것부터. 같은 분은 하나만(더한 칩의 이름을 쓴다) */
+export function focusPresetChips(extra: { min: number; label: string }[] = []): { min: number; label: string }[] {
+  const byMin = new Map<number, string>()
+  for (const m of FOCUS_PRESETS) byMin.set(m, `${m}분`)
+  for (const c of extra) byMin.set(c.min, c.label)
+  return [...byMin].sort((a, b) => a[0] - b[0]).map(([min, label]) => ({ min, label }))
+}
+
 // 목표 시간 기본값 = 계획에 정한 1회 시간(없으면 25분), 5~180분
 export function clampGoal(min: number | undefined): number {
   const m = Math.round(Number(min) || 25)

@@ -67,7 +67,7 @@
       </div>
 
       <!-- 진행 방식 (필수, 🧪 시안 2026-10-26) — 어떻게 해 나갈지·언제 끝났다고 할지를 정한다(projectMethods.ts) -->
-      <div v-if="!folded" class="cd-proj-write__section">
+      <div v-if="!folded" ref="methodSec" class="cd-proj-write__section">
         <h3 class="cd-proj-write__label">진행 방식</h3>
         <p class="cd-proj-write__sub-label">이 프로젝트를 어떻게 해 나갈지 골라주세요</p>
         <div class="cd-proj-write__methods">
@@ -77,9 +77,11 @@
             type="button"
             class="cd-proj-write__method"
             :class="{ 'cd-proj-write__method--active': draftProject.method === m.value }"
+            :aria-describedby="shownError?.field === 'method' ? 'pw-err' : undefined"
             @click="pickMethod(m.value)"
           ><AppIcon :name="methodIcon(m.value)" /> {{ m.label }}</button>
         </div>
+        <p v-if="shownError?.field === 'method'" id="pw-err" class="cd-proj-write__field-error" role="alert">{{ shownError.msg }}</p>
         <template v-if="currentMethod">
           <div v-for="f in methodFields" :key="f.key" class="cd-proj-write__method-field">
             <label class="cd-proj-write__method-label" :for="`m-${f.key}`">{{ f.label }}</label>
@@ -89,8 +91,11 @@
               :type="f.type ?? 'text'"
               :value="draftProject.methodDetail?.[f.key] ?? ''"
               :placeholder="f.placeholder"
+              :aria-invalid="shownError?.field === `m-${f.key}` || undefined"
+              :aria-describedby="shownError?.field === `m-${f.key}` ? 'pw-err' : undefined"
               @input="setDetail(f.key, ($event.target as HTMLInputElement).value)"
             />
+            <p v-if="shownError?.field === `m-${f.key}`" id="pw-err" class="cd-proj-write__field-error" role="alert">{{ shownError.msg }}</p>
           </div>
           <div class="cd-proj-write__done"><AppIcon name="ui-done" /> 완료 기준 · {{ isPeriodDraft ? '다니는 기간을 채우면 완료' : doneLabel(draftProject.category, draftProject.method) }}</div>
         </template>
@@ -98,12 +103,16 @@
 
       <!-- 프로젝트 이름 -->
       <div v-if="!folded" class="cd-proj-write__section">
-        <h3 class="cd-proj-write__label">프로젝트 이름</h3>
+        <h3 class="cd-proj-write__label"><label for="pw-name">프로젝트 이름</label></h3>
         <input
+          id="pw-name"
           v-model="draftProject.name"
           class="cd-proj-write__input"
           :placeholder="currentMethod?.namePlaceholder ?? '예 : OO강의 듣기'"
+          :aria-invalid="shownError?.field === 'name' || undefined"
+          :aria-describedby="shownError?.field === 'name' ? 'pw-err' : undefined"
         />
+        <p v-if="shownError?.field === 'name'" id="pw-err" class="cd-proj-write__field-error" role="alert">{{ shownError.msg }}</p>
       </div>
 
       <!-- 계획 목표 -->
@@ -214,7 +223,7 @@
       </div>
 
       <!-- 프로젝트 기간(과정이면 다니는 기간 + 빠른 선택 — 4년을 +로 208번 누를 수는 없다) -->
-      <div class="cd-proj-write__section">
+      <div ref="periodSec" class="cd-proj-write__section">
         <h3 class="cd-proj-write__label">{{ isPeriodDraft ? '다니는 기간' : '프로젝트 기간' }}</h3>
         <!-- 주 수로 / 날짜로(2026-11-25, 시안 reviews/2026-11-24-project-dates.html) — 시험일 칸이 있는 자격 시험 걸음은 시험일을 쓴다(정할 것 2) -->
         <div v-if="datesAllowed" class="cd-proj-write__kinds cd-proj-write__kinds--by" role="radiogroup" aria-label="기간 정하는 법">
@@ -252,6 +261,7 @@
               </label>
             </div>
           </div>
+          <p v-if="shownError?.field === 'dates'" id="pw-err" class="cd-proj-write__field-error" role="alert">{{ shownError.msg }}</p>
           <div v-if="calc" class="cd-proj-write__calc">
             {{ calc.head }}
             <small v-if="calc.sub">{{ calc.sub }}</small>
@@ -311,14 +321,13 @@
 
     <!-- 하단 버튼 -->
     <div class="cd-proj-write__footer">
-      <p v-if="blocker && tried" class="cd-proj-write__error">{{ blocker }}</p>
       <button class="cd-proj-write__cta" @click="goNext">다음</button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUnsavedGuard } from '@/shared/composables/useUnsavedGuard'
 import { useAchievementStore } from '@/shared/stores/achievement'
@@ -566,19 +575,40 @@ function applyDates(): boolean {
 }
 
 const tried = ref(false)
-const blocker = computed(() => {
-  if (!draftProject.method) return '진행 방식을 골라주세요'
+// 막는 칸 — 오류 글은 그 칸 아래에 두고, '다음'을 누르면 그 칸으로 데려간다(2026-11-30 사용성 QA #112 ⑤ — 예전엔 맨 아래 버튼 위에만 떴다).
+// field: 'method' 진행 방식 · 'm-<칸>' 방식별 칸 · 'name' 이름 · 'dates' 날짜
+type Blocker = { field: 'method' | 'name' | 'dates' | `m-${string}`; msg: string }
+const blocker = computed<Blocker | null>(() => {
+  if (!draftProject.method) return { field: 'method', msg: '진행 방식을 골라주세요' }
   const miss = missingMethodField(draftProject.method, draftProject.methodDetail)
   // 예시에서 고른 걸음은 방식별 칸(목표량·책 이름 등)을 묻지 않는다 — 템플릿·도우미로 담은 걸음과 같게(#99)
-  if (miss && !fromExample.value) return `${miss}${objectJosa(miss)} 적어주세요`
-  if (!draftProject.name?.trim()) return '프로젝트 이름을 적어주세요'
-  if (dateBlocker.value) return dateBlocker.value
+  if (miss && !fromExample.value) {
+    const key = currentMethod.value?.fields.find((f) => f.required && !(draftProject.methodDetail?.[f.key] ?? '').trim())?.key
+    return { field: key ? `m-${key}` : 'method', msg: `${miss}${objectJosa(miss)} 적어주세요` }
+  }
+  if (!draftProject.name?.trim()) return { field: 'name', msg: '프로젝트 이름을 적어주세요' }
+  if (dateBlocker.value) return { field: 'dates', msg: dateBlocker.value }
   return null
 })
+const shownError = computed(() => (tried.value ? blocker.value : null))
+const methodSec = ref<HTMLElement | null>(null)
+const periodSec = ref<HTMLElement | null>(null)
+/** 막는 칸으로 — 화면 가운데쯤에 보이게 옮기고, 글을 적는 칸이면 커서를, 고르는 칸이면 첫 버튼에 초점을 둔다 */
+async function goToBlocker(b: Blocker) {
+  await nextTick()
+  let box: HTMLElement | null = null
+  let target: HTMLElement | null = null
+  if (b.field === 'method') { box = methodSec.value; target = box?.querySelector<HTMLElement>('.cd-proj-write__method') ?? null }
+  else if (b.field === 'dates') { box = periodSec.value; target = box?.querySelector<HTMLElement>('.cd-proj-write__date-input') ?? null }
+  else { target = document.getElementById(b.field === 'name' ? 'pw-name' : b.field); box = target?.closest<HTMLElement>('.cd-proj-write__section') ?? target }
+  box?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  // 날짜 칸은 초점만 주면 폰에서 달력이 바로 열릴 수 있어 옮기기만 한다
+  if (target && b.field !== 'dates') target.focus({ preventScroll: true })
+}
 
 function goNext() {
   tried.value = true
-  if (blocker.value) { unfolded.value = true; return }
+  if (blocker.value) { unfolded.value = true; void goToBlocker(blocker.value); return }
   if (dateMode.value && !applyDates()) return
   bypass()
   if (addMode.value) {
@@ -634,9 +664,11 @@ function goNext() {
   }
 
   /* 카테고리 선택 */
+  // 다섯 칸을 같은 너비로 — 좁은 폰(360px 아래)에서도 가로로 넘치지 않게 칸이 줄고 아이콘도 함께 준다(2026-11-30 #112 ⑧)
   &__categories {
-    display: flex;
-    justify-content: space-around;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
   }
 
   /* 프로젝트 종류(2026-11-16) — 하나만 고르니 동그라미(라디오) */
@@ -705,21 +737,24 @@ function goNext() {
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    padding: 8px;
+    padding: 8px 4px;
     border-radius: 12px;
     border: 2px solid transparent;
     transition: border-color 0.15s;
   }
 
   &__cat-icon {
-    width: 48px;
-    height: 48px;
+    width: min(48px, 100%);
+    height: auto;
+    aspect-ratio: 1;
     border-radius: 10px;
   }
 
   &__cat-label {
     font-size: 12px;
     color: #888;
+    white-space: nowrap; // '포트폴리오'가 390px에서 '포트폴리 / 오'로 끊겼다(2026-11-30 #112 ⑧) — 칸 좌우 여백을 줄여 한 줄에
+    @media (max-width: 359px) { font-size: 11px; letter-spacing: -0.04em; }
     transition: color 0.15s, font-weight 0.15s;
   }
 
@@ -838,12 +873,11 @@ function goNext() {
     color: var(--cat-color);
   }
 
-  &__error {
-    margin-bottom: 8px;
+  &__field-error {
+    margin-top: 8px;
     font-size: 13px;
     font-weight: 600;
     color: #E53E3E;
-    text-align: center;
   }
 
   &__tip {

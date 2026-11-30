@@ -31,9 +31,8 @@
       </div>
       <p class="fm-setup__end">지금 시작하면 <b>{{ endAtLabel }}</b>에 끝나요</p>
       <div class="fm-setup__presets">
-        <button v-for="m in FOCUS_PRESETS" :key="m" type="button" :class="{ on: goalMin === m }" @click="setGoal(m)">{{ m }}분</button>
-        <!-- 루틴(2026-11-26) — 1회 시간과 바쁜 날 최소를 칩으로 더(이미 있는 값이면 빼고) -->
-        <button v-for="c in extraPresets" :key="c.min" type="button" :class="{ on: goalMin === c.min }" @click="setGoal(c.min)">{{ c.label }}</button>
+        <!-- 기본 칩 + 루틴(2026-11-26)의 1회 시간·바쁜 날 최소 — 짧은 것부터(2026-11-30 #112 ⑧, 예전엔 15·25·50·90 뒤에 30이 붙었다) -->
+        <button v-for="c in presetChips" :key="c.min" type="button" :class="{ on: goalMin === c.min }" @click="setGoal(c.min)">{{ c.label }}</button>
       </div>
 
       <div class="fm-setup__opts">
@@ -120,7 +119,7 @@ import { useActivePlanSource } from '@/modules/career-achievement/composables/us
 import type { Project, Routine } from '@/modules/career-design/types/career-design'
 import { CATEGORY_META } from '../lib/planBoard'
 import {
-  FOCUS_PRESETS, FOCUS_MIN, FOCUS_MAX, FOCUS_STEP,
+  FOCUS_PRESETS, FOCUS_MIN, FOCUS_MAX, FOCUS_STEP, focusPresetChips,
   clampGoal, focusGap, focusDigits, clockLabel, focusBadge,
 } from '../lib/focusTimer'
 import { applyThemeColor, THEME_COLOR } from '@/shared/router/themeColor'
@@ -198,6 +197,7 @@ const extraPresets = computed(() => {
   if (m && m !== d && !base.includes(m)) out.push({ min: m, label: `바쁜 날 ${m}분` })
   return out
 })
+const presetChips = computed(() => focusPresetChips(extraPresets.value))
 
 // ── 설정 ──
 type Phase = 'setup' | 'count' | 'run' | 'done'

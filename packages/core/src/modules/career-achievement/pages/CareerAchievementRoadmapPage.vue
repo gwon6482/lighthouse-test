@@ -48,7 +48,7 @@
                   <AppIcon :name="s.project.period ? 'kind-period' : (methodIcon(s.project.method) || 'ui-target')" />
                 </span>
                 <span v-if="datedRangeSlash(s.project)" class="rm-stop__when">{{ datedRangeSlash(s.project) }} · {{ s.startWeek }}~{{ s.endWeek }}주차</span>
-                <span v-else class="rm-stop__when">{{ s.startWeek }}~{{ s.endWeek }}주차 · {{ weekSpanLabel(s.startWeek, s.endWeek) }}</span>
+                <span v-else class="rm-stop__when">{{ s.startWeek }}~{{ s.endWeek }}주차 · {{ spanFrom(s, s.startWeek, s.endWeek) }}</span>
                 <span class="rm-stop__status">{{ statusLabel(s) }}</span>
                 <AppIcon name="ui-chevron-down" class="rm-stop__chev chevron-toggle" :class="{ 'chevron-toggle--open': open[s.project.id] === 'all' }" />
               </span>
@@ -67,7 +67,7 @@
               >
                 <span class="rm-week__label">
                   {{ roadmapWeekLabel(s.startWeek, w.week, weekNumber).title }}
-                  <small>{{ roadmapWeekLabel(s.startWeek, w.week, weekNumber).sub }} · {{ weekSpanLabel(s.startWeek + w.week - 1, s.startWeek + w.week - 1) }}</small>
+                  <small>{{ roadmapWeekLabel(s.startWeek, w.week, weekNumber).sub }} · {{ spanFrom(s, s.startWeek + w.week - 1, s.startWeek + w.week - 1) }}</small>
                 </span>
                 <!-- 단계 진도(2026-11-22) — 지금 주에만. 이름 'OOO (k/n)'이고 n ≥ 5인 진도 프로젝트 -->
                 <div v-for="ph in nowPhase(s, w)" :key="ph.n" class="rm-week__phase">
@@ -122,7 +122,7 @@ import AppIcon from '@/shared/components/AppIcon.vue'
 import { usePlanBoard } from '../composables/usePlanBoard'
 import { categoryColor, categoryLabel, roadmapWeekLabel, parsePlanDate, daysBetween, phaseProgress, phaseLineSub, type PhaseProgress, type RoadmapStop } from '../lib/planBoard'
 import { methodIcon } from '@/modules/career-design/composables/projectMethods'
-import { datedRangeSlash, mdSlash, projectDatesOf } from '@/modules/career-design/lib/projectDates'
+import { datedRangeSlash, mdSlash, projectDatesOf, startOnInWeek } from '@/modules/career-design/lib/projectDates'
 import PeriodTag from '@/modules/career-design/components/PeriodTag.vue'
 import AddProjectSheet from '../components/AddProjectSheet.vue'
 
@@ -134,6 +134,13 @@ const tint = (c: string) => `color-mix(in srgb, ${c} 14%, white)`
 const ymd = (s?: string) => { const d = parsePlanDate(s); return d ? `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}` : '' }
 const startLabel = computed(() => ymd(plan.value?.startDate))
 const endLabel = computed(() => ymd(plan.value?.endDate))
+// 기간 글 — 오늘부터 시작한 걸음(startOn)은 그 주 첫날이 아니라 시작일부터('11/27~12/21', #112 ⑥). 주 칸은 그대로 주 단위
+function spanFrom(s: RoadmapStop, fromWeek: number, toWeek: number): string {
+  const span = weekSpanLabel(fromWeek, toWeek)
+  const pl = plan.value
+  const on = fromWeek === s.startWeek && pl ? startOnInWeek(s.project, s.startWeek, { startDate: pl.startDate, reviewDay: pl.reviewDay }) : null
+  return on && span ? `${mdSlash(on)}~${span.split('~')[1]}` : span
+}
 const goalTitle = computed(() => plan.value?.targetJob ? `${plan.value.targetJob}까지의 여정` : '나의 여정')
 const remainingLabel = computed(() => {
   const e = parsePlanDate(plan.value?.endDate)
