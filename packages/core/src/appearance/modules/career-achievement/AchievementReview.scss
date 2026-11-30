@@ -42,6 +42,26 @@
   &--part &__mark { background: $color-primary-tint; color: $amber-700; box-shadow: 0 0 0 2px $color-primary inset; }
   &--none &__mark { background: #FDECEC; color: #E5484D; font-size: 15px; }
 }
+// 쉬어 간 날(2026-11-30 #107) — 요일 줄 'off'(파란 바탕 + 찻잔) · 큰 숫자 옆 '쉬어 간 날 빼고' · 한 줄 · 지나간 날 바꾸기
+// 글자 파랑은 $color-info-dark(#2E8FCC, 옅은 파랑 위 3.2:1) 대신 한 단계 진한 $rest-ink(4.9:1). 찻잔 그림은 3:1 이면 돼 info-dark 그대로
+$rest-ink: #1F6FA3;
+.wv-day--off .wv-day__mark { background: $color-info-tint; color: $color-info-dark; font-size: 17px; }
+.wv-hero__row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wv-hero__def { padding: 3px 10px; border-radius: $radius-pill; background: $color-info-tint; color: $rest-ink; font-size: 12px; font-weight: $fw-bold; white-space: nowrap; }
+.wv-rest { display: grid; gap: 2px; margin: -4px 4px 0; justify-items: start;
+  &__line { margin: 0; font-size: $fs-xs; color: $color-text-secondary; }
+  &__link { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: $fs-xs; font-weight: $fw-semibold; color: $color-text-secondary; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } }
+.wv-late { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px;
+  label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; cursor: pointer; }
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  &__box { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid $color-border-strong; border-radius: 6px; background: $color-surface; color: transparent; font-size: 14px; }
+  input:checked + &__box { border-color: $color-text; background: $color-text; color: $color-surface; }
+  input:focus-visible + &__box { outline: 2px solid $color-info-dark; outline-offset: 2px; }
+  input:disabled + &__box { opacity: 0.4; }
+  &__date { flex: 1; font-size: 14.5px; font-weight: $fw-semibold; }
+  &__n { font-size: 13px; color: $color-text-secondary; } }
+.wv-late-nums { margin: 12px 0 4px; padding: 12px 14px; display: flex; justify-content: space-between; gap: 10px; border-radius: 12px; background: $color-surface-alt; font-size: 14px; color: $color-text-secondary;
+  b { color: $color-text; font-weight: $fw-semibold; white-space: nowrap; } }
 .wv-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
   > div { display: grid; gap: 2px; padding: 16px; border-radius: $radius-lg; background: $color-surface; }
   strong { font-size: 22px; font-weight: $fw-bold; font-variant-numeric: tabular-nums; small { font-size: 14px; font-weight: $fw-medium; color: $color-text-secondary; } }
@@ -136,3 +156,6 @@
   &__pledge { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 10px; border-radius: $radius-md; background: $color-primary-tint; font-size: $fs-xs; font-weight: $fw-semibold; }
   &__pace { margin: 0; font-size: $fs-xs; color: #C2410C; b { font-weight: $fw-bold; } }
 }
+
+// 모아보기 '완료 %' 옆 — 쉬어 간 날이 있는 주(2026-11-30 #107)
+.rvl-card__rest { display: block; margin-top: 2px; font-style: normal; font-size: 10.5px; font-weight: $fw-bold; color: $rest-ink; }

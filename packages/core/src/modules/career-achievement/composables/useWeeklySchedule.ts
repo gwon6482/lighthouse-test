@@ -11,6 +11,7 @@ import { uid } from '@/shared/utils/uid'
 import { routineOnDay, voiceOverlap } from '@/modules/career-design/lib/routine'
 import { onAccountChange } from '@/shared/auth/accountScope'
 import { moveAheadItem, parsePending, addPending, pendingStep, AHEAD_PENDING_KEY, type AheadPending } from '../lib/pullAhead'
+import type { RestDay } from '../lib/restDay'
 
 // 한 주의 확정된 일정 1건. BE WeeklySchedule.items 의 1요소.
 export interface WeeklyScheduleItem {
@@ -23,7 +24,8 @@ export interface WeeklyScheduleItem {
 }
 
 // 다시 만들 주(2026-11-26) — from 날부터 다시 만들고, 그 전 칸은 items 그대로 둔다
-export interface WeekRebuild { from: string; items: WeeklyScheduleItem[] }
+// restDays(2026-11-30 #107) — 그 주의 쉬어 간 날. 다시 만들 때 그날 칸을 다시 만들지 않는다
+export interface WeekRebuild { from: string; items: WeeklyScheduleItem[]; restDays?: RestDay[] }
 
 // 한 주의 확정된 일정 전체. planId + weekStart 로 식별.
 export interface WeeklySchedule {
@@ -35,6 +37,7 @@ export interface WeeklySchedule {
   reviewedAt: string | null
   reviewNote: string
   status: 'pending' | 'reviewed'
+  restDays?: RestDay[]          // 쉬어 간 날(2026-11-30 #107, lib/restDay.ts). 누른 시각은 서버만 갖고 내려오지 않는다
   createdAt?: string
   updatedAt?: string
 }
@@ -192,7 +195,8 @@ export function useWeeklySchedule() {
       const rb = res.data.rebuild
       return {
         schedule: res.data.schedule ?? null,
-        rebuild: rb && typeof rb.from === 'string' && Array.isArray(rb.items) ? { from: rb.from, items: rb.items } : null,
+        rebuild: rb && typeof rb.from === 'string' && Array.isArray(rb.items)
+          ? { from: rb.from, items: rb.items, ...(Array.isArray(rb.restDays) ? { restDays: rb.restDays } : {}) } : null,
       }
     } catch {
       return { schedule: null, rebuild: null }
@@ -219,11 +223,11 @@ export function useWeeklySchedule() {
     }
   }
 
-  // 부분 업데이트 (items / weekEnd / reviewNote / status)
+  // 부분 업데이트 (items / weekEnd / reviewNote / status / restDays — 쉬어 가기는 칸과 한 번에 보낸다)
   async function updateSchedule(
     planId: string,
     weekStart: string,
-    body: Partial<Pick<WeeklySchedule, 'weekEnd' | 'items' | 'reviewNote' | 'status'>>
+    body: Partial<Pick<WeeklySchedule, 'weekEnd' | 'items' | 'reviewNote' | 'status' | 'restDays'>>
   ): Promise<WeeklySchedule | null> {
     try {
       const res = await req.put(`/api/career-plan/${planId}/weekly-schedule/${weekStart}`, body)
@@ -271,7 +275,8 @@ export function useWeeklySchedule() {
     // 계획이 바뀐 이번 주 — 지난 요일은 그대로 두고 그 날부터만 다시 만든다(lib/scheduleRebuild.ts). 옛 서버는 rebuild 가 없어 예전처럼 통째로
     const ids = new Set([...plan.projects.map((p) => `project:${p.id}`), ...plan.routines.map((r) => `routine:${r.id}`)])
     const from = rebuild ? rebuildStart(rebuild.from, toDateKey(getToday())) : ''
-    const items = rebuild ? rebuildWeekItems(rebuild.items, generated, from, (it) => ids.has(`${it.itemType}:${it.itemId}`)) : generated
+    const restDates = (rebuild?.restDays ?? []).map((r) => r.date)   // 쉬어 간 날(#107) — 그날 칸을 다시 만들지 않는다
+    const items = rebuild ? rebuildWeekItems(rebuild.items, generated, from, (it) => ids.has(`${it.itemType}:${it.itemId}`), restDates) : generated
     return await createSchedule(planId, weekStart, weekEnd, items)
   }
 
@@ -310,8 +315,16 @@ export function useWeeklySchedule() {
     }
   }
 
+  // 저장한 주를 받아 둔 목록(모듈 사본)에 바꿔 끼운다 — 하단 탭 배지(shared/stores/achievement)가 이것을 읽는다(2026-11-30 #107)
+  function replaceCached(saved: WeeklySchedule) {
+    if (schedules.value.some((x) => x.planId === saved.planId && x.weekStart === saved.weekStart)) {
+      schedules.value = schedules.value.map((x) => (x.planId === saved.planId && x.weekStart === saved.weekStart ? saved : x))
+    } else schedules.value = [saved, ...schedules.value]
+  }
+
   return {
     schedules,
+    replaceCached,
     fetchSchedules,
     moveAheadOnSave,
     retryAhead: (

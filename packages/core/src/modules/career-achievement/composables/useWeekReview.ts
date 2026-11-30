@@ -22,6 +22,8 @@ import { allItemsDone, examAfterChange, examDateOf, type ExamSlot } from '@/modu
 import { datedFlips, datedSpanOf, newFlips, type DatedFlip } from '@/modules/career-design/lib/projectDates'
 import { useCurriculumCompletion } from './useCurriculumCompletion'
 import { useAuthStore } from '@/shared/stores/auth'
+import { isRestDay, restDaysOf } from '../lib/restDay'
+import { useRestReview } from './useRestDay'
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -104,10 +106,12 @@ export function useWeekReview() {
   const rangeLabel = computed(() => (range.value ? `${fmt(range.value.weekStart)} ~ ${fmt(range.value.weekEnd)}` : ''))
 
   // ── 1. 이번 주 성과 ──
+  // 쉬어 간 날(2026-11-30 #107) — 그날 남은 칸이 없으면 'off'(파란 바탕 + 찻잔). 달성률 계산은 그대로(옮기고 뺀 칸이 저절로 따라온다)
+  const restWeek = computed(() => restDaysOf(board.schedules.value.find((s) => s.weekStart === range.value?.weekStart)))
   const days = computed(() => {
     const r = range.value
     if (!r) return []
-    const out: { key: string; dow: string; date: number; planned: number; done: number; state: 'all' | 'part' | 'none' | 'rest' | 'before' }[] = []
+    const out: { key: string; dow: string; date: number; planned: number; done: number; state: 'all' | 'part' | 'none' | 'rest' | 'before' | 'off' }[] = []
     const d = parseDateKey(r.weekStart)!
     for (let i = 0; toDateKey(d) <= r.weekEnd && i < 14; i++) { // 1주차는 7~13일
       const key = toDateKey(d)
@@ -116,12 +120,13 @@ export function useWeekReview() {
       const before = !!plan.value && key < plan.value.startDate
       out.push({
         key, dow: DOW[d.getDay()]!, date: d.getDate(), planned: items.length, done,
-        state: before ? 'before' : !items.length ? 'rest' : done >= items.length ? 'all' : done ? 'part' : 'none',
+        state: before ? 'before' : isRestDay(restWeek.value, key) && done >= items.length ? 'off' : !items.length ? 'rest' : done >= items.length ? 'all' : done ? 'part' : 'none',
       })
       d.setDate(d.getDate() + 1)
     }
     return out
   })
+  const rest = useRestReview(board, range, days)   // 한 줄 · '쉬어 간 날 빼고' · 지나간 날 바꾸기 · 통계 칸(#107)
   const planned = computed(() => days.value.reduce((n, x) => n + x.planned, 0))
   const done = computed(() => days.value.reduce((n, x) => n + x.done, 0))
   const percent = computed(() => (planned.value ? Math.round((done.value / planned.value) * 100) : 0))
@@ -485,6 +490,7 @@ export function useWeekReview() {
         planned: planned.value, done: done.value, percent: percent.value, fullDays: fullDays.value, workDays: workDays.value,
         minutes: minutes.value, photos: photos.value, streak: board.streak.value,
         progressBefore: beforePercent.value, progressAfter: progress.value.percent, gainItems: weekGain.value.count,
+        ...rest.stats.value,   // 쉬어 간 날(#107) — restDays·restSkipped·restMoved·restMovedDone·restLate
       },
     })
     reviewState(pl.planId, r.weekStart).markDone()
@@ -501,7 +507,7 @@ export function useWeekReview() {
     finishReview,
     range, weekNo, rangeLabel, totalWeeks,
     days, planned, done, percent, fullDays, workDays, minutes, minutesSplit, photos, headline,
-    weekGain, beforePercent,
+    weekGain, beforePercent, rest,
     weeklyHours, paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, currentEnd,
     nextDays,
     periodCards, periodChanges, periodPreview,

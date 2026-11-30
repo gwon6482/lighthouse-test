@@ -634,7 +634,7 @@ export const ICONS: Record<string, IconDef> = {
   },
   "ui-free": {
     "viewBox": "0 0 24 24",
-    "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"18\" height=\"4\" rx=\"1\"/><path d=\"M4.5 12v8a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-8M12 8v13.5\"/><path d=\"M12 8C10.6 4.2 7 3.6 7 6s3 2 5 2 5 .4 5-2-3.6-1.8-5 2Z\"/></g>",
+    "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 10h12v3.5a6 6 0 0 1-6 6h0a6 6 0 0 1-6-6V10Z\"/><path d=\"M16.5 11.5h1.25a2.5 2.5 0 0 1 0 5H16\"/><path d=\"M8.5 3.5c-.9 1.1.9 2.1 0 3.2M12.5 3.5c-.9 1.1.9 2.1 0 3.2\"/></g>",
     "bg": null
   },
   "ui-like": {

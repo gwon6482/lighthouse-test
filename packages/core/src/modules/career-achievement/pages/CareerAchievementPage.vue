@@ -91,7 +91,9 @@
           <span v-if="todayTotal" class="ah-today__count"><strong>{{ todayDone }}</strong>/{{ todayTotal }}</span>
         </div>
 
-        <p v-if="!todayTotal" class="ah-today__empty"><AppIcon name="ui-free" /> 오늘은 쉬어 가는 날이에요</p>
+        <!-- 오늘을 쉬어 간 날로 했다(#107) — 옮긴·건너뛴 줄 + 쉬기 취소(components/RestDayCard) -->
+        <RestDayCard v-if="restToday" :rest="rest" />
+        <p v-else-if="!todayTotal" class="ah-today__empty"><AppIcon name="ui-free" /> 오늘은 쉬어 가는 날이에요</p>
         <p v-else-if="!pending.length" class="ah-today__empty ah-today__empty--done"><AppIcon name="ui-celebrate" /> 오늘 할 일을 모두 마쳤어요</p>
 
         <ul v-if="pending.length" class="ah-list">
@@ -241,6 +243,9 @@
       </div>
       </section>
 
+      <!-- '오늘 하루는 쉴래요'(#107 ⚑1) — 맨 아래 작은 회색 글자. 2번을 다 쓴 주는 '모두 썼어요 · 일정 조정하기'(components/RestDayFooter) -->
+      <RestDayFooter :rest="rest" :streak="streak" :week-word="weekWord" />
+
     </template>
 
     <!-- 붙은 프로젝트가 끝난 루틴 — '감 유지로 바꾸기 / 끝내기'를 한 번 묻는다(2026-11-21). 결산 팝업이 떠 있으면 기다린다 -->
@@ -316,11 +321,15 @@ import { showToast } from '@/shared/composables/useAppToast'
 import { formatMinutes } from '@/modules/encyclopedia/lib/preparation'
 import { lossLine, opensDoneMenu, recordSummary } from '../lib/undoDone'
 import { recordPath } from '../lib/recordLog'
+import RestDayCard from '../components/RestDayCard.vue'
+import RestDayFooter from '../components/RestDayFooter.vue'
+import { useRestDay } from '../composables/useRestDay'
 
 const router = useRouter()
 const goRoadmap = () => router.push({ name: 'Career Achievement Roadmap' })
 const RING_LEN = 2 * Math.PI * 27
 
+const board = usePlanBoard()
 const {
   loading, plan, phase, load, today,
   streak, progress, dDay,
@@ -332,8 +341,9 @@ const {
   pullAhead, startAhead,
   routineWeekCount, measureDue, saveRecord, endedRoutines, markAsked, decideEnded,
   routineFocusable, startRoutine, routineRecorded, freeSession, startFree, todayFree, routineOf,
-  recordOf, undoPreview, undoProject, undoRoutine,
-} = usePlanBoard()
+  recordOf, undoPreview, undoProject, undoRoutine, restToday,
+} = board
+const rest = useRestDay(board)   // '오늘 하루는 쉴래요'(#107)
 const endSheet = computed(() => (loading.value ? null : endedRoutines.value[0] ?? null))
 const addOpen = ref(false)   // 새 프로젝트 시작하기 — 고르기 시트(#99)
 // 새 루틴(LHT-008 #112 ②) — 진로설계의 루틴 만들기 화면을 add 모드로(진행 중인 계획에 바로 저장). 편집 사본(draftPlan)은 건드리지 않는다
@@ -512,9 +522,9 @@ const reviewDone = computed(() => !!rs.value?.done.value)
 // 버튼은 시작일 하루만(미뤘을 때), 결산을 마쳤으면 없다
 const showReviewButton = computed(() => moment.value?.day === 'start' && !reviewDone.value)
 const promptOpen = ref(false)
-watch([moment, todayTotal, todayDone, loading, () => rs.value?.loaded.value], () => {
+watch([moment, todayTotal, todayDone, loading, () => rs.value?.loaded.value, restToday], () => {
   if (loading.value || !rs.value || !rs.value.loaded.value) return
-  if (shouldPromptReview(moment.value, { todayTotal: todayTotal.value, todayDone: todayDone.value, prompted: rs.value.prompted.value, done: rs.value.done.value })) {
+  if (shouldPromptReview(moment.value, { todayTotal: todayTotal.value, todayDone: todayDone.value, prompted: rs.value.prompted.value, done: rs.value.done.value, rest: restToday.value })) {
     promptOpen.value = true
     rs.value.markPrompted()
   }

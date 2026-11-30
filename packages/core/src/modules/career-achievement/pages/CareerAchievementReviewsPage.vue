@@ -24,7 +24,7 @@
           <span v-else class="rvl-card__skip">결산 안 함</span>
         </div>
         <div class="rvl-card__nums">
-          <div><b>{{ r.percent }}%</b><small>완료</small></div>
+          <div><b>{{ r.percent }}%</b><small>완료<em v-if="r.restExcluded" class="rvl-card__rest">쉬어 간 날 빼고</em></small></div>
           <div><b>{{ r.progressBefore }}→{{ r.progressAfter }}%</b><small>전체 진행</small></div>
           <div><b>{{ r.fullDays }}/{{ r.workDays }}일</b><small>다 해낸 날</small></div>
         </div>
@@ -52,11 +52,13 @@ import { weekDateRange, weekOfDate } from '@/modules/career-design/composables/u
 import { usePlanBoard } from '../composables/usePlanBoard'
 import { parseDateKey, toDateKey } from '../composables/useWeeklySchedule'
 import { progressUpToWeek } from '../lib/planBoard'
+import { restDaysOf } from '../lib/restDay'
 
 interface Row {
   weekStart: string; weekEnd: string; weekNo: number | null
   percent: number; progressBefore: number; progressAfter: number; fullDays: number; workDays: number
   review: WeeklyReviewDto | null // 마친 결산(없으면 건너뛴 주)
+  restExcluded: boolean          // 쉬어 간 날이 있는 주(#107) — '완료 %' 옆 '쉬어 간 날 빼고'
 }
 
 const router = useRouter()
@@ -91,6 +93,8 @@ function computedRow(weekNo: number, weekStart: string, weekEnd: string): Row {
     percent: planned ? Math.round((done / planned) * 100) : 0,
     progressBefore: upTo(weekNo - 1), progressAfter: upTo(weekNo),
     fullDays, workDays, review: null,
+    // 결산을 건너뛴 주는 그 주 일정 문서의 쉬어 간 날로(#107)
+    restExcluded: restDaysOf(board.schedules.value.find((s) => s.weekStart === weekStart)).length > 0,
   }
 }
 
@@ -112,6 +116,7 @@ const rows = computed<Row[]>(() => {
       weekStart: r.weekStart, weekEnd: r.weekEnd, weekNo: r.weekNo,
       percent: r.stats.percent, progressBefore: r.stats.progressBefore, progressAfter: r.stats.progressAfter,
       fullDays: r.stats.fullDays, workDays: r.stats.workDays, review: r,
+      restExcluded: (r.stats.restDays ?? 0) > 0,
     })
   }
   return out.sort((a, b) => b.weekStart.localeCompare(a.weekStart))

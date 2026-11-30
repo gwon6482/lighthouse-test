@@ -27,6 +27,7 @@ import type { RoutineRecord } from '@/modules/career-design/types/career-design'
 import { homePullAhead, type AheadCandidate } from '../lib/pullAhead'
 import { useRecordUndo } from './useRecordUndo'
 import { countWeekSlots, meaningfulWeekTitle, mdRange, weekWordOf } from '../lib/weekGoal'
+import { isRestDay, restDaysOf } from '../lib/restDay'
 
 export interface PreviewLine { name: string; color: string }
 export interface DayPreview { key: string; dow: string; md: string; weekend: boolean; lines: PreviewLine[]; more: number; rest: boolean }
@@ -76,6 +77,8 @@ export function usePlanBoard() {
     if (!range) return []
     return generateItemsForWeek(p, p.timeline, range.weekStart, range.weekEnd).filter((it) => it.date === key)
   }
+  // 오늘을 쉬어 간 날로 했나(2026-11-30 #107 — 화면 연결은 useRestDay)
+  const restToday = computed(() => isRestDay(restDaysOf(scheduleFor(todayKey.value)), todayKey.value))
   const projectOf = (id: string) => plan.value?.projects.find((x) => x.id === id)
   const routineOf = (id: string) => plan.value?.routines.find((x) => x.id === id)
   const itemDone = (it: WeeklyScheduleItem, key: string) =>
@@ -180,7 +183,7 @@ export function usePlanBoard() {
   }
   const pullAhead = computed<(AheadCandidate & { project: Project; dow: string; text: string })[]>(() => {
     const pl = plan.value
-    if (!pl) return []
+    if (!pl || restToday.value) return [] // 쉬어 간 날에는 내지 않는다(#107 — 방금 미룬 칸이 다시 나오지 않게)
     const range = computeWeekRangeContaining(today.value, pl.startDate, (pl.reviewDay || '월') as DayOfWeek)
     return homePullAhead({
       running: phase.value === 'running', today: today.value, todayKey: todayKey.value, weekEnd: range?.weekEnd ?? null,
@@ -215,7 +218,7 @@ export function usePlanBoard() {
   const userName = computed(() => auth.user?.name?.trim() || '')
   const headline = computed(() => journeyHeadline(plan.value?.targetJob ?? '', phase.value, dayNumber.value))
   const message = computed(() => todayMessage({
-    phase: phase.value, startDate: plan.value?.startDate ?? '', total: todayTotal.value, done: todayDone.value,
+    phase: phase.value, startDate: plan.value?.startDate ?? '', total: todayTotal.value, done: todayDone.value, rest: restToday.value,
   }))
 
   // ── ③ 앞으로 3일 미리 보기(체크 없음). 머리는 요일 + 날짜(사용자: '내일·모레·글피' 말고)
@@ -478,5 +481,7 @@ export function usePlanBoard() {
     routineWeekCount, measureDue, saveRecord, endedRoutines, markAsked, decideEnded,
     // 끝낸 줄(#101)
     recordOf, undoPreview, undoProject, undoRoutine,
+    // 쉬어 가기(#107) — useRestDay 가 받아 둔 일정을 읽고 고친다
+    schedules, scheduleFor, restToday, focus,
   }
 }

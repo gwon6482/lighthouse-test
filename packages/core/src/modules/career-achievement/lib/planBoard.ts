@@ -147,12 +147,14 @@ export function reviewBadge(
 }
 
 // ② 오늘 상태 문장 — 응원형, 놓친 일을 탓하지 않는다(사용자 결정)
-export function todayMessage(o: { phase: PlanPhase; startDate: string; total: number; done: number }): string {
+// rest — 오늘을 쉬어 간 날로 했다(2026-11-30 #107 '오늘 하루는 쉴래요')
+export function todayMessage(o: { phase: PlanPhase; startDate: string; total: number; done: number; rest?: boolean }): string {
   if (o.phase === 'finished') return '계획을 모두 마쳤어요!'
   if (o.phase === 'before') {
     const s = parsePlanDate(o.startDate)
     return s ? `${s.getMonth() + 1}월 ${s.getDate()}일에 출발해요` : '곧 출발해요'
   }
+  if (o.rest) return '오늘은 쉬어 가기로 했어요'
   if (o.total === 0) return '오늘은 쉬어 가는 날이에요'
   if (o.done >= o.total) return '오늘도 해냈어요!'
   if (o.done === 0) return `오늘 할 일 ${o.total}개, 시작해 볼까요?`
@@ -238,9 +240,11 @@ export function reviewMoment(today: Date, startDate: string, reviewDay: DayOfWee
   return null
 }
 // 지금 팝업을 띄울까 — prompted(이번 주 이미 띄움)·done(결산 마침)이면 안 띄운다
-export function shouldPromptReview(m: ReviewMoment, o: { todayTotal: number; todayDone: number; prompted: boolean; done: boolean }): boolean {
+// rest — 주의 마지막 날을 쉬어 간 날로 했으면 그날은 띄우지 않는다(2026-11-30 #107 — 할 일이 0이 돼 바로 뜨던 것). 다음 날('start')은 그대로
+export function shouldPromptReview(m: ReviewMoment, o: { todayTotal: number; todayDone: number; prompted: boolean; done: boolean; rest?: boolean }): boolean {
   if (!m || o.prompted || o.done) return false
   if (m.day === 'start') return true
+  if (o.rest) return false
   return o.todayTotal === 0 || o.todayDone >= o.todayTotal
 }
 

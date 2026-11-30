@@ -35,14 +35,19 @@
         <p class="wv-eyebrow">{{ weekNo }}주차 · {{ rangeLabel }}</p>
         <h1 class="wv-title">{{ headline }}</h1>
         <div class="wv-hero">
-          <strong class="wv-hero__pct">{{ percent }}<small>%</small></strong>
+          <!-- 쉬어 간 날이 있는 주는 큰 숫자 옆에 '쉬어 간 날 빼고'(#107 E — 계산은 그대로, 뜻을 밝힌다) -->
+          <div class="wv-hero__row">
+            <strong class="wv-hero__pct">{{ percent }}<small>%</small></strong>
+            <span v-if="rest.excluded.value" class="wv-hero__def">쉬어 간 날 빼고</span>
+          </div>
           <span class="wv-hero__sub">계획한 {{ planned }}개 중 {{ done }}개 완료</span>
         </div>
         <ul class="wv-days">
           <li v-for="d in days" :key="d.key" class="wv-day" :class="`wv-day--${d.state}`">
             <span class="wv-day__dow">{{ d.dow }}</span>
             <span class="wv-day__mark">
-              <AppIcon v-if="d.state === 'all'" name="ui-check" />
+              <AppIcon v-if="d.state === 'off'" name="ui-free" />
+              <AppIcon v-else-if="d.state === 'all'" name="ui-check" />
               <template v-else-if="d.state === 'part'">{{ d.done }}/{{ d.planned }}</template>
               <template v-else-if="d.state === 'rest' || d.state === 'before'">–</template>
               <AppIcon v-else name="ui-close" />
@@ -50,6 +55,11 @@
             <span class="wv-day__date">{{ d.date }}</span>
           </li>
         </ul>
+        <!-- 쉬어 간 날(#107) — '월요일은 쉬어 갔어요' · 못 한 지난 날이 있으면 바꾸기(⚑9) -->
+        <div v-if="rest.line.value || rest.lateDays.value.length" class="wv-rest">
+          <p v-if="rest.line.value" class="wv-rest__line">{{ rest.line.value }}</p>
+          <button v-if="rest.lateDays.value.length" type="button" class="wv-rest__link" @click="openLate">쉬어 간 날이 있었나요?</button>
+        </div>
         <div class="wv-stats">
           <div><strong>{{ fullDays }}<small>/{{ workDays }}일</small></strong><span>다 해낸 날</span></div>
           <div><strong>{{ streak }}일</strong><span>연속 달성</span></div>
@@ -176,6 +186,23 @@
       <button v-if="step < 5" type="button" class="wv-foot__next" :disabled="!canNext" @click="go(step + 1)">다음</button>
       <button v-else type="button" class="wv-foot__next" :disabled="saving" @click="finish">{{ saving ? '저장 중...' : '다음 주 시작하기' }}</button>
     </footer>
+    <!-- 지나간 날 바꾸기(#107 ⚑9 · D) — 숫자는 '이번 주 쉬어 가기' 한 줄만(연속 달성 줄을 넣지 않는다) -->
+    <ConfirmSheet
+      :model-value="lateOpen" title="쉬어 간 날을 골라요" confirm-label="쉬어 간 날로 바꾸기" cancel-label="닫기" :ok-disabled="!latePick.length"
+      @update:model-value="(v: boolean) => { if (!lateSaving) lateOpen = v }" @confirm="saveLate"
+    >
+      <ul class="wv-late">
+        <li v-for="k in rest.lateDays.value" :key="k">
+          <label>
+            <input v-model="latePick" type="checkbox" :value="k" :disabled="!latePick.includes(k) && latePick.length >= rest.left.value">
+            <span class="wv-late__box" aria-hidden="true"><AppIcon name="ui-check" /></span>
+            <span class="wv-late__date">{{ mdLabelSp(k) }}</span>
+            <span class="wv-late__n">할 일 {{ rest.leftOn(k) }}개</span>
+          </label>
+        </li>
+      </ul>
+      <p class="wv-late-nums"><span>이번 주 쉬어 가기</span><b>{{ restCountLabel(rest.used.value + Math.max(1, latePick.length)) }}</b></p>
+    </ConfirmSheet>
   </div>
 </template>
 
@@ -191,6 +218,9 @@ import PeriodReviewCard from '../components/PeriodReviewCard.vue'
 import RoutineReviewCard from '../components/RoutineReviewCard.vue'
 import { weekDateRange } from '@/modules/career-design/composables/usePlanTimeline'
 import { parsePlanDate, daysBetween } from '../lib/planBoard'
+import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
+import { showToast } from '@/shared/composables/useAppToast'
+import { restCountLabel, dowOfKey } from '../lib/restDay'
 
 const route = useRoute()
 const router = useRouter()
@@ -203,8 +233,25 @@ const {
   paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, nextDays, finishReview, currentEnd,
   periodCards, periodChanges, periodPreview,
   routineCards,
-  examsPassed, examLateIfPace,
+  examsPassed, examLateIfPace, rest,
 } = useWeekReview()
+// 지나간 날 바꾸기(#107 ⚑9) — 네모 체크박스(여럿 고름), 남은 횟수만큼
+const lateOpen = ref(false)
+const lateSaving = ref(false)
+const latePick = ref<string[]>([])
+const mdLabelSp = (k: string) => { const [, m, d] = k.split('-').map(Number); return `${m}월 ${d}일 (${dowOfKey(k)})` }
+function openLate() {
+  latePick.value = rest.lateDays.value.length === 1 ? [...rest.lateDays.value] : []
+  lateOpen.value = true
+}
+async function saveLate() {
+  if (lateSaving.value || !latePick.value.length) return
+  lateSaving.value = true
+  const ok = await rest.saveLate(latePick.value).catch(() => false)
+  lateSaving.value = false
+  if (ok) lateOpen.value = false
+  else showToast('쉬어 간 날을 저장하지 못했어요. 잠시 뒤 다시 해 주세요')
+}
 const examLate = computed(() => examLateIfPace(chosen.value))
 function afterKey(e: KeyboardEvent, id: string) {
   const d = ({ ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 } as Record<string, number>)[e.key]
