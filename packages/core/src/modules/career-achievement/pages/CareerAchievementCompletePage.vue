@@ -334,7 +334,8 @@ const weekTitle = computed(() => {
   const p = planItem.value as Project | null
   return w && p ? (p.curriculum?.find((c) => c.week === w.week)?.title ?? '').trim() : ''
 })
-const weekLine = computed(() => (week.value ? [`${week.value.week}주차`, weekTitle.value].filter(Boolean).join(' · ') : ''))
+// 머리 줄은 '프로젝트 N주차 · 제목' — 커리큘럼 주차다(2026-11-30 총괄: 상세의 'N주차'는 계획 주차라 같은 글 꼴이면 헷갈린다)
+const weekLine = computed(() => (week.value ? [`프로젝트 ${week.value.week}주차`, weekTitle.value].filter(Boolean).join(' · ') : ''))
 const checked = ref(new Set<number>())
 const locked = ref(new Set<number>())
 let ownBefore: number[] = []
