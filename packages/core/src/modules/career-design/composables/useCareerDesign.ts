@@ -121,6 +121,22 @@ async function fetchPublicPlans(q?: string): Promise<void> {
 let committing = false
 const holdSync = () => !draftPlan.planId || (!!draftPlan.editing && !committing)
 
+// 루틴 칸(2026-11-21 루틴 리뉴얼) — 알림 칸은 보내지 않는다(정할 것 7). 새 칸은 옛 서버가 버린다(그래도 이름·요일·시간은 저장된다).
+// 비운 칸은 null·'' 로 보내 서버가 지운다(고칠 때 종류를 바꾸거나 프로젝트를 떼면). 홈의 새 루틴(LHT-008)도 쓴다
+export const routinePayload = (r: Routine) => ({
+  name: r.name,
+  days: r.days,
+  duration: r.duration,
+  memo: r.memo ?? '',
+  kind: r.kind ?? null,
+  projectId: r.projectId || '',
+  measure: r.measure ?? null,
+  minMinutes: r.minMinutes ?? null,
+  safety: r.safety ?? null,
+  ...(r.onCourseDays !== undefined ? { onCourseDays: r.onCourseDays } : {}),
+  ...(r.focus !== undefined ? { focus: r.focus === true } : {}),   // 집중모드로 하기(2026-11-26) — 옛 서버는 버린다
+})
+
 export function useCareerDesign() {
   const targetJob = ref('')
 
@@ -299,21 +315,6 @@ export function useCareerDesign() {
     }
   }
 
-  // 루틴 칸(2026-11-21 루틴 리뉴얼) — 알림 칸은 보내지 않는다(정할 것 7). 새 칸은 옛 서버가 버린다(그래도 이름·요일·시간은 저장된다).
-  // 비운 칸은 null·'' 로 보내 서버가 지운다(고칠 때 종류를 바꾸거나 프로젝트를 떼면)
-  const routinePayload = (r: Routine) => ({
-    name: r.name,
-    days: r.days,
-    duration: r.duration,
-    memo: r.memo ?? '',
-    kind: r.kind ?? null,
-    projectId: r.projectId || '',
-    measure: r.measure ?? null,
-    minMinutes: r.minMinutes ?? null,
-    safety: r.safety ?? null,
-    ...(r.onCourseDays !== undefined ? { onCourseDays: r.onCourseDays } : {}),
-    ...(r.focus !== undefined ? { focus: r.focus === true } : {}),   // 집중모드로 하기(2026-11-26) — 옛 서버는 버린다
-  })
 
   // 루틴 추가
   async function syncAddRoutine(routine: Routine): Promise<boolean> {

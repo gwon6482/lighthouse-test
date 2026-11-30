@@ -26,11 +26,13 @@ import { attachedEnded, keepVersion, measureOf, recordOfWeek, type WeekCount } f
 import type { RoutineRecord } from '@/modules/career-design/types/career-design'
 import { homePullAhead, type AheadCandidate } from '../lib/pullAhead'
 import { lastCheckedIndex, moveAheadBack } from '../lib/undoDone'
+import { countWeekSlots, meaningfulWeekTitle, mdRange, weekWordOf } from '../lib/weekGoal'
 
 export interface PreviewLine { name: string; color: string }
 export interface DayPreview { key: string; dow: string; md: string; weekend: boolean; lines: PreviewLine[]; more: number; rest: boolean }
 // period: 과정(2026-11-16) — total·done 이 그 주에 다니는 날·완료한 날이다
-export interface WeekGoalBar { project: Project; weekIdx: number; total: number; done: number; period?: boolean }
+// slots: 주차별 할 일이 없는 프로젝트(LHT-008 #94) — total·done 이 그 주 일정에 놓인 날·완료한 날이다('0/9번')
+export interface WeekGoalBar { project: Project; weekIdx: number; total: number; done: number; period?: boolean; slots?: boolean }
 
 const DOW: DayOfWeek[] = ['일', '월', '화', '수', '목', '금', '토']
 // 루틴 색은 하나(2026-11-21 루틴 리뉴얼 — 홈은 파랑, 미리 보기·결산은 회색이던 것을 맞췄다). 아이콘은 ui-repeat
@@ -96,7 +98,8 @@ export function usePlanBoard() {
     const wIdx = projectWeekIndexOn(pl.timeline, pl.startDate, p.id, today.value, pl.reviewDay)
     const cw = wIdx ? p.curriculum?.find((c) => c.week === wIdx) : undefined
     const entries = weekEntriesOf(cw)
-    if (!cw || !entries.length) return { text: p.goal, allDone: false, weekIdx: wIdx }
+    // 할 일이 빈 주는 그 주 제목(이름만 되풀이하는 제목이면 목표) — LHT-008 정할 것 5
+    if (!cw || !entries.length) return { text: meaningfulWeekTitle(p.name, cw?.title) || p.goal, allDone: false, weekIdx: wIdx }
     const i = entries.findIndex((_, idx) => !isItemDone(p.id, cw.week, idx))
     return i === -1 ? { text: '이번 주 항목을 모두 마쳤어요', allDone: true, weekIdx: wIdx } : { text: entries[i]!, allDone: false, weekIdx: wIdx }
   }
@@ -266,11 +269,20 @@ export function usePlanBoard() {
       }
       const cw = wIdx ? full.curriculum?.find((c) => c.week === wIdx) : undefined
       const n = weekEntriesOf(cw).length
-      if (!cw || !n) continue
+      if (!cw || !n) {
+        // 주차별 할 일이 없으면 이번 주 일정에 놓인 날을 센다(LHT-008 #94 — lib/weekGoal.ts)
+        const c = wIdx ? countWeekSlots(range, (d) => itemsOn(d).some((it) => it.itemType === 'project' && it.itemId === full.id), (k) => ach.isProjectDone(full.id, k)) : { total: 0, done: 0 }
+        if (c.total) out.push({ project: full, weekIdx: wIdx!, total: c.total, done: c.done, slots: true })
+        continue
+      }
       out.push({ project: full, weekIdx: wIdx!, total: n, done: weekItemsDoneCount(full.id, cw.week, n) })
     }
     return out
   })
+  // '이번 주' 자리의 말과 기간 — 7일이 아닌 1주차는 '첫 주'(LHT-008 정할 것 7)
+  const weekRange = computed(() => { const pl = plan.value; const wk = weekNumber.value; return pl && wk ? weekDateRange(pl.startDate, wk, pl.reviewDay) : null })
+  const weekWord = computed(() => weekWordOf(weekNumber.value, weekRange.value))
+  const weekRangeLabel = computed(() => mdRange(weekRange.value))
   const review = computed(() => plan.value ? reviewBadge(plan.value.startDate, plan.value.reviewDay, today.value, phase.value) : null)
 
   // ── 로드맵 — 계획 전체를 프로젝트 정거장으로 ──
@@ -494,7 +506,7 @@ export function usePlanBoard() {
     routineFocusable, startRoutine, routineRecorded, freeSession, startFree, todayFree, routineOf,
     pullAhead, startAhead,
     isProjectDone: ach.isProjectDone, isRoutineDone: ach.isRoutineDone,
-    weekGoals, weekNumber, review,
+    weekGoals, weekNumber, review, weekWord, weekRangeLabel,
     totalWeeks, roadmap, weekSpanLabel,
     // 주간결산이 쓴다 — 날짜별 항목·완료 판정
     itemsOn, itemDone, projectOf, isItemDone,

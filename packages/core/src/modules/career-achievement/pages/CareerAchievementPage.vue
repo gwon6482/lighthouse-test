@@ -192,7 +192,9 @@
       <section v-if="weekGoals.length || review" class="ah-sec">
         <div class="ah-week" role="link" tabindex="0" @click="goRoadmap" @keydown.enter="goRoadmap">
           <div class="ah-week__head">
-            <h2 class="ah-week__title">이번 주 목표<span v-if="weekNumber"> · {{ weekNumber }}주차</span></h2>
+            <!-- 7일이 아닌 1주차는 '첫 주 목표 · 11/24~12/6'(LHT-008 정할 것 7) -->
+            <h2 v-if="weekWord === '첫 주'" class="ah-week__title">첫 주 목표<span v-if="weekRangeLabel"> · {{ weekRangeLabel }}</span></h2>
+            <h2 v-else class="ah-week__title">이번 주 목표<span v-if="weekNumber"> · {{ weekNumber }}주차</span></h2>
             <span v-if="review && !reviewDone" class="ah-week__badge" :class="{ 'ah-week__badge--today': review.kind !== 'left' }">
               {{ review.kind === 'today' ? '오늘 결산' : review.kind === 'last' ? '결산 오늘까지' : `결산 D-${review.days}` }}
             </span>
@@ -200,8 +202,9 @@
           <ul class="ah-week__list">
             <li v-for="g in weekGoals" :key="g.project.id" class="ah-goal">
               <span class="ah-goal__name"><i class="ah-day__dot" :style="{ background: categoryColor(g.project.category) }" /><PeriodTag v-if="g.period" /> {{ g.project.name }}</span>
-              <!-- '할 일' — 주간 일정의 칸(하는 날)과 세는 단위가 달라 단위를 붙인다(2026-11-21 A3). 과정은 '일' -->
-              <span class="ah-goal__count"><template v-if="!g.period">할 일 </template><strong>{{ g.done }}</strong>/{{ g.total }}{{ g.period ? '일' : '' }}</span>
+              <!-- '할 일' — 주간 일정의 칸(하는 날)과 세는 단위가 달라 단위를 붙인다(2026-11-21 A3). 과정은 '일'.
+                   주차별 할 일이 없는 프로젝트는 일정에 놓인 날 수 '0/9번'(LHT-008 #94) -->
+              <span class="ah-goal__count"><template v-if="!g.period && !g.slots">할 일 </template><strong>{{ g.done }}</strong>/{{ g.total }}{{ g.period ? '일' : g.slots ? '번' : '' }}</span>
               <span class="ah-goal__bar">
                 <i
                   v-for="i in g.total" :key="i" class="ah-goal__seg"
@@ -210,12 +213,14 @@
               </span>
             </li>
           </ul>
-          <p v-if="!weekGoals.length" class="ah-sec__empty">이번 주에 배치된 프로젝트가 없어요.</p>
+          <p v-if="!weekGoals.length" class="ah-sec__empty">{{ weekWord }}에 배치된 프로젝트가 없어요.</p>
         </div>
       </section>
-      <!-- 새 프로젝트 시작하기(#99, 2026-11-26) — '이번 주 목표' 카드는 통째로 로드맵 링크라 카드 밖 바로 아래에 따로 둔다 -->
-      <div v-if="phase === 'running'" class="ah-add">
-        <button type="button" class="ah-add__btn" @click="addOpen = true"><span aria-hidden="true">+</span> 새 프로젝트 시작하기</button>
+      <!-- 새 프로젝트 시작하기(#99, 2026-11-26) — '이번 주 목표' 카드는 통째로 로드맵 링크라 카드 밖 바로 아래에 따로 둔다.
+           새 루틴(LHT-008 #112 ②) — 같은 자리를 둘로 나눈다. 누르면 루틴 만들기(add 모드)에서 바로 저장 -->
+      <div v-if="phase === 'running'" class="ah-add ah-add--two">
+        <button type="button" class="ah-add__btn" @click="addOpen = true"><span aria-hidden="true">+</span> 새 프로젝트</button>
+        <button type="button" class="ah-add__btn" @click="startNewRoutine"><span aria-hidden="true">+</span> 새 루틴</button>
       </div>
 
       <!-- ③ 다가오는 일정 — 앞으로 3일 미리 보기만(체크 없음). 누르면 일정 조정 -->
@@ -305,6 +310,7 @@ import { logMinutesLabel } from '../lib/focusTimer'
 import type { Routine } from '@/modules/career-design/types/career-design'
 import DoneMenuSheet from '../components/DoneMenuSheet.vue'
 import AddProjectSheet from '../components/AddProjectSheet.vue'
+import { useCareerDesign } from '@/modules/career-design/composables/useCareerDesign'
 import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { showToast } from '@/shared/composables/useAppToast'
 import { formatMinutes } from '@/modules/encyclopedia/lib/preparation'
@@ -320,7 +326,7 @@ const {
   userName, headline, message, todayTotal, todayDone,
   previews,
   todayProjects, todayRoutines, todayFocus, startProject, toggleRoutine, toggleProject, periodToday, isProjectDone, isRoutineDone,
-  weekGoals, weekNumber, review,
+  weekGoals, weekNumber, review, weekWord, weekRangeLabel,
   pausedFor, heldSessions, resumeFocus, projectOf, todayKey,
   pullAhead, startAhead,
   routineWeekCount, measureDue, saveRecord, endedRoutines, markAsked, decideEnded,
@@ -329,6 +335,13 @@ const {
 } = usePlanBoard()
 const endSheet = computed(() => (loading.value ? null : endedRoutines.value[0] ?? null))
 const addOpen = ref(false)   // 새 프로젝트 시작하기 — 고르기 시트(#99)
+// 새 루틴(LHT-008 #112 ②) — 진로설계의 루틴 만들기 화면을 add 모드로(진행 중인 계획에 바로 저장). 편집 사본(draftPlan)은 건드리지 않는다
+const { resetDraftRoutine, editingRoutineId } = useCareerDesign()
+function startNewRoutine() {
+  resetDraftRoutine()
+  editingRoutineId.value = null
+  router.push({ path: '/career-design/routine/new', query: { add: '1' } })
+}
 
 // 가장 가까운 시험(오늘 포함) — 시험일 역산(2026-11-22)
 const nextExam = computed(() => {
@@ -404,7 +417,7 @@ const rows = computed(() => {
     const wc = routineWeekCount(r.id, weekNumber.value)
     const row: TodayRow = {
       key: 'r' + r.id, type: 'routine', id: r.id, name: r.name, routine: r,
-      sub: `루틴 · ${r.duration}분` + (wc.planned > 1 ? ` · 이번 주 ${wc.done}/${wc.planned}번` : ''),
+      sub: `루틴 · ${r.duration}분` + (wc.planned > 1 ? ` · ${weekWord.value} ${wc.done}/${wc.planned}번` : ''),
       icon: 'ui-repeat', chipStyle: { color: ROUTINE_COLOR, background: ROUTINE_TINT },
       recorded: done && routineRecorded(r.id),
     }
