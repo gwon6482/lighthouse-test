@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   restPlan, withRestDay, undoRest, restRowLabel, restDayCountLabel, restDoneLabel, restLine, nearExam, restStats, lateCandidates,
+  restPassedLabel, restNotes, restHeadline, restLimitLabel, restNthLabel, REST_NOTE_EXAM, REST_NOTE_PERIOD,
   restLeft, isRestDay, restNote, restFromNote, REST_PER_WEEK, type RestItem, type RestDay, type RestProject,
 } from '../lib/restDay'
 import { rebuildWeekItems } from '../lib/scheduleRebuild'
@@ -47,9 +48,9 @@ describe('오늘 쉬기 — 옮기기(⚑3·⚑4)', () => {
       ['figma', 'move', WED, 3], ['ui', 'move', TUE, 3], ['ref', 'skip', 'routine', null],
     ])
     expect(restRowLabel(r.rows[0]!, MON)).toBe('수요일에 해요')
-    expect(restDayCountLabel(r.rows[0]!, MON)).toBe('수요일 할 일 3개')
+    expect(restDayCountLabel(r.rows[0]!, MON)).toBe('옮기면 수요일 할 일 3개')
     expect(restRowLabel(r.rows[1]!, MON)).toBe('내일 해요')
-    expect(restDayCountLabel(r.rows[1]!, MON)).toBe('내일 할 일 3개')
+    expect(restDayCountLabel(r.rows[1]!, MON)).toBe('옮기면 내일 할 일 3개')
     expect(restRowLabel(r.rows[2]!, MON)).toBe('오늘은 건너뛰어요')
     // 옮긴 칸은 목록 맨 뒤(그날 원래 할 일 다음) + rest:<쉬어 간 날>
     expect(on(r.items, TUE)).toEqual(['figma', 'ref', 'ui'])
@@ -237,5 +238,56 @@ describe('시트 · 결산', () => {
     expect(restStats([today], SUN, doneAfter)).toEqual({ restDays: 1, restSkipped: 1, restMoved: 2, restMovedDone: 2, restLate: 0 })
     const late = base(uxWeek(), MON, { late: true }).day
     expect(restStats([late], SUN, doneAfter)).toEqual({ restDays: 1, restSkipped: 3, restMoved: 0, restMovedDone: 0, restLate: 1 })
+  })
+})
+
+describe('사용성 QA · 진로상담 2차(11-30)', () => {
+  it('QA 4. 가까운 날에 그 프로젝트가 이미 있어 지나친 까닭', () => {
+    const mon = base(uxWeek(), MON)
+    expect(restPassedLabel(mon.rows[0]!, MON)).toBe('내일은 이미 있어요')   // 피그마 → 수요일(화요일에 이미 있음)
+    expect(restPassedLabel(mon.rows[1]!, MON)).toBe('')                   // UI → 내일
+    const tue = base(mon.items, TUE)
+    expect(restRowLabel(tue.rows.find((r) => r.item.itemId === 'figma')!, TUE)).toBe('토요일에 해요')
+    expect(restPassedLabel(tue.rows.find((r) => r.item.itemId === 'figma')!, TUE)).toBe('내일~금요일은 이미 있어요')
+  })
+
+  it('QA 5. 그날 할 일 수는 홈 오늘 할 일과 같은 셈 — 프로젝트 + 루틴 + 과정, 계획에서 빠진 일은 빼고', () => {
+    const items = [...uxWeek(), P('gone', TUE), P('course', TUE)]
+    const r = base(items, MON)
+    // 화요일: 피그마 + 루틴 + 과정 + 옮겨 온 UI = 4(지운 프로젝트 'gone' 은 세지 않는다)
+    expect(r.rows.find((x) => x.item.itemId === 'ui')!.dayCount).toBe(4)
+    expect(restDayCountLabel(r.rows.find((x) => x.item.itemId === 'ui')!, MON)).toBe('옮기면 내일 할 일 4개')
+  })
+
+  it('◇B 시험 걸음·과정 — 오른쪽 글과 목록 아래 한 줄', () => {
+    projects.exam = { examDate: MON }
+    try {
+      const r = base([P('exam', MON), P('exam', TUE), P('course', MON), R('ref', MON)], MON)
+      const by = (id: string) => r.rows.find((x) => x.item.itemId === id)!
+      expect(restRowLabel(by('exam'), MON)).toBe('시험일은 그대로예요')
+      expect(restRowLabel(by('course'), MON)).toBe('오늘 기록만 비워요')
+      expect(restRowLabel(by('ref'), MON)).toBe('오늘은 건너뛰어요')
+      expect(restNotes(r.rows)).toEqual([REST_NOTE_EXAM, REST_NOTE_PERIOD])
+      expect(restNotes([{ why: 'routine' }])).toEqual([])
+      // 마감일(시험 아님)로 못 옮기면 예전 글
+      expect(restRowLabel({ ...by('exam'), exam: false }, MON)).toBe('이번 주에는 옮길 날이 없어 건너뛰어요')
+      expect(restDoneLabel('skip', undefined, MON, 'period')).toBe('오늘 기록만 비워요')
+      expect(restDoneLabel('skip', undefined, MON, 'deadline', true)).toBe('시험일은 그대로예요')
+    } finally { delete projects.exam }
+  })
+
+  it('QA 6. 한 주 횟수 글', () => {
+    expect(restLimitLabel('이번 주')).toBe('한 주에 2번까지')
+    expect(restLimitLabel('첫 주')).toBe('첫 주에 2번까지')
+    expect(restNthLabel(1)).toBe('이번이 1번째')
+    expect(restNthLabel(1, 2)).toBe('이번이 1·2번째')
+    expect(restNthLabel(2, 0)).toBe('이번이 2번째')
+  })
+
+  it('◇C 결산 큰 글 — 쉬어 간 날이 있으면 사실 문장, 해낸 날 0일이면 null', () => {
+    expect(restHeadline([MON], 4)).toBe('월요일은 쉬어 가고, 4일을 해냈어요')
+    expect(restHeadline([TUE, MON], 3)).toBe('월·화요일은 쉬어 가고, 3일을 해냈어요')
+    expect(restHeadline([MON], 0)).toBeNull()
+    expect(restHeadline([], 5)).toBeNull()
   })
 })

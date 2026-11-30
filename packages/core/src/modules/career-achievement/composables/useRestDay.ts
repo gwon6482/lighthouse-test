@@ -2,7 +2,7 @@
 // 홈(CareerAchievementPage)에서 usePlanBoard 의 결과를 받아 쓴다 — 받아 둔 일정은 그 화면의 사본과 모듈 사본(하단 탭 배지)을 함께 고친다.
 // 달성 화면은 진행 중인 계획만 읽는다(store.plan) — 편집 사본(draftPlan)은 읽지도 덮어쓰지도 않는다.
 import { computed, type Ref } from 'vue'
-import { computeWeekRangeContaining, useWeeklySchedule, type WeeklySchedule, type WeeklyScheduleItem } from './useWeeklySchedule'
+import { computeWeekRangeContaining, generateItemsForWeek, useWeeklySchedule, type WeeklySchedule, type WeeklyScheduleItem } from './useWeeklySchedule'
 import type { usePlanBoard } from './usePlanBoard'
 import type { DayOfWeek } from '@/modules/career-design/types/career-design'
 import { examDateOf } from '@/modules/career-design/lib/examDate'
@@ -13,15 +13,15 @@ import { methodIcon } from '@/modules/career-design/composables/projectMethods'
 import { ROUTINE_COLOR, ROUTINE_TINT } from './usePlanBoard'
 import { uid } from '@/shared/utils/uid'
 import {
-  REST_PER_WEEK, nearExam, restDaysOf, restPlan, undoRest, withRestDay, restRowLabel, restDayCountLabel, restDoneLabel,
+  REST_PER_WEEK, nearExam, restDaysOf, restPlan, undoRest, withRestDay, restRowLabel, restDayCountLabel, restDoneLabel, restPassedLabel, restNotes,
   isRestDay, lateCandidates, restLeft, restLine, restStats, addDaysKey,
-  type RestItem, type RestProject,
+  type RestItem, type RestProject, type RestWhy,
 } from '../lib/restDay'
 
 type Board = ReturnType<typeof usePlanBoard>
 
-/** 칸 하나의 이름·종류(시트·카드 줄) */
-export interface RestLine { key: string; type: 'project' | 'routine' | 'period'; id: string; name: string; label: string; sub: string; skip: boolean; icon: string; chip: Record<string, string> }
+/** 칸 하나의 이름·종류(시트·카드 줄). passed = 이름 아래 작은 글('내일은 이미 있어요') */
+export interface RestLine { key: string; type: 'project' | 'routine' | 'period'; id: string; name: string; label: string; sub: string; passed: string; skip: boolean; icon: string; chip: Record<string, string>; why?: RestWhy; exam?: boolean }
 
 export function useRestDay(board: Board) {
   const ws = useWeeklySchedule()
@@ -31,7 +31,7 @@ export function useRestDay(board: Board) {
     const pl = plan.value
     return pl ? computeWeekRangeContaining(today.value, pl.startDate, (pl.reviewDay || '월') as DayOfWeek) : null
   })
-  // 이번 주 일정 — 홈이 받아 둔 것(그 주를 아직 못 받았으면 쉬어 가기를 내지 않는다)
+  // 이번 주 일정 — 홈이 받아 둔 것. 그 주를 아직 못 받았으면(첫 로딩에 만들기·목록 요청이 실패하거나 늦음) null
   const schedule = computed<WeeklySchedule | null>(() => {
     const w = week.value
     return w ? board.schedules.value.find((s) => s.weekStart === w.weekStart) ?? null : null
@@ -47,19 +47,27 @@ export function useRestDay(board: Board) {
     return { period: !!p.period, dateEnd: projectDatesOf(p)?.end ?? null, examDate: examDateOf(p) || null }
   }
 
-  // 오늘 쉬어 가면 — 시트 줄·저장할 칸
-  const preview = computed(() => {
-    const s = schedule.value; const w = week.value; const pl = plan.value
-    if (!s || !w || !pl) return null
+  // 그 주 칸 — 받아 둔 일정, 못 받았으면 홈과 같이 계획 배치로(usePlanBoard.itemsOn 의 대신 쓰는 길과 같다).
+  // 2026-11-30 QA 3: 예전엔 받아 둔 일정이 없으면 줄을 숨겨, 첫 로딩에 그 주 만들기가 실패하면 홈은 할 일을 그리는데 맨 아래 줄만 새로고침 전까지 안 보였다
+  const weekItems = (s: WeeklySchedule | null): RestItem[] => {
+    if (s) return s.items as RestItem[]
+    const w = week.value; const pl = plan.value
+    return w && pl ? (generateItemsForWeek(pl, pl.timeline, w.weekStart, w.weekEnd) as RestItem[]) : []
+  }
+  const planFor = (s: WeeklySchedule | null) => {
+    const w = week.value; const pl = plan.value
+    if (!w || !pl) return null
     return restPlan({
-      items: s.items as RestItem[], today: todayKey.value, weekEnd: w.weekEnd, planEnd: pl.endDate,
+      items: weekItems(s), today: todayKey.value, weekEnd: w.weekEnd, planEnd: pl.endDate,
       exists, isDone: (it) => board.itemDone(it as WeeklyScheduleItem, todayKey.value), projectOf: projectFacts,
     })
-  })
+  }
+  // 오늘 쉬어 가면 — 시트 줄·저장할 칸
+  const preview = computed(() => planFor(schedule.value))
 
   // 맨 아래 줄 — offer: '오늘 하루는 쉴래요' / used: '이번 주 쉬어 가기를 모두 썼어요 · 일정 조정하기' / null: 안 보임
   const footer = computed<'offer' | 'used' | null>(() => {
-    if (phase.value !== 'running' || !schedule.value || board.restToday.value) return null
+    if (phase.value !== 'running' || !week.value || board.restToday.value) return null
     if (!preview.value?.rows.length) return null   // 오늘 남은 칸이 없다
     return used.value >= REST_PER_WEEK ? 'used' : 'offer'
   })
@@ -75,12 +83,15 @@ export function useRestDay(board: Board) {
     return { icon: (p && methodIcon(p.method)) || 'ui-target', chip: { color: c, background: `color-mix(in srgb, ${c} 14%, white)` } }
   }
 
-  /** 시트의 줄 — 이름 + '내일 해요' + 둘째 줄 '내일 할 일 3개' */
+  /** 시트의 줄 — 이름(+ '내일은 이미 있어요') + '토요일에 해요' + 둘째 줄 '옮기면 토요일 할 일 3개' */
   const sheetLines = computed<RestLine[]>(() => (preview.value?.rows ?? []).map((r) => ({
     key: `${r.item.itemType}:${r.item.itemId}`, type: typeOf(r.item.itemType, r.item.itemId), id: r.item.itemId,
-    name: nameOf(r.item.itemType, r.item.itemId), label: restRowLabel(r, todayKey.value), sub: restDayCountLabel(r, todayKey.value), skip: r.kind === 'skip',
+    name: nameOf(r.item.itemType, r.item.itemId), label: restRowLabel(r, todayKey.value), sub: restDayCountLabel(r, todayKey.value),
+    passed: restPassedLabel(r, todayKey.value), skip: r.kind === 'skip', why: r.why, exam: r.exam,
     ...chipOf(r.item.itemType, r.item.itemId),
   })))
+  /** 목록 아래 한 줄씩 — 시험 걸음·과정 칸이 있을 때만(진로상담 ◇B) */
+  const sheetNotes = computed(() => restNotes(sheetLines.value))
   /** 시트 맨 위 시험 줄(⚑10) */
   const exam = computed(() => {
     const pl = plan.value
@@ -95,24 +106,42 @@ export function useRestDay(board: Board) {
     const day = restDays.value.find((r) => r.date === todayKey.value)
     if (!day) return []
     return [
-      ...day.moved.map((m) => ({ type: 'project' as const, id: m.itemId, kind: 'move' as const, to: m.to })),
-      ...day.skipped.map((s) => ({ type: s.itemType, id: s.itemId, kind: 'skip' as const, to: undefined })),
-    ].filter((x) => exists({ itemType: x.type, itemId: x.id })).map((x) => ({
-      key: `${x.type}:${x.id}`, type: typeOf(x.type, x.id), id: x.id, name: nameOf(x.type, x.id),
-      label: restDoneLabel(x.kind, x.to, todayKey.value), sub: '', skip: x.kind === 'skip', ...chipOf(x.type, x.id),
-    }))
+      ...day.moved.map((m) => ({ type: 'project' as const, id: m.itemId, kind: 'move' as const, to: m.to, why: undefined as RestWhy | undefined })),
+      ...day.skipped.map((s) => ({ type: s.itemType, id: s.itemId, kind: 'skip' as const, to: undefined, why: s.why })),
+    ].filter((x) => exists({ itemType: x.type, itemId: x.id })).map((x) => {
+      const exam = x.type === 'project' && !!examDateOf(board.projectOf(x.id)!)
+      return {
+        key: `${x.type}:${x.id}`, type: typeOf(x.type, x.id), id: x.id, name: nameOf(x.type, x.id),
+        label: restDoneLabel(x.kind, x.to, todayKey.value, x.why, exam), sub: '', passed: '', skip: x.kind === 'skip', why: x.why, exam,
+        ...chipOf(x.type, x.id),
+      }
+    })
   })
+  const cardNotes = computed(() => restNotes(cardLines.value))
 
   function keep(saved: WeeklySchedule) {
-    board.schedules.value = board.schedules.value.map((x) => (x.weekStart === saved.weekStart ? saved : x))
+    board.schedules.value = board.schedules.value.some((x) => x.weekStart === saved.weekStart)
+      ? board.schedules.value.map((x) => (x.weekStart === saved.weekStart ? saved : x))
+      : [saved, ...board.schedules.value]
     ws.replaceCached(saved)
   }
 
   /** 쉬어 가기 저장 — 칸과 쉬어 간 날을 한 번에. 실패하면 false(부르는 쪽이 알림) */
   async function restNow(): Promise<boolean> {
-    const s = schedule.value; const p = preview.value; const pl = plan.value
-    if (!s || !p || !pl || used.value >= REST_PER_WEEK || !p.rows.length) return false
-    const saved = await ws.updateSchedule(pl.planId, s.weekStart, { items: p.items as WeeklyScheduleItem[], restDays: withRestDay(restDays.value, p.day) })
+    const w = week.value; const pl = plan.value
+    if (!w || !pl) return false
+    // 그 주를 아직 못 받았으면 지금 받는다(없으면 계획 배치로 만든다) — 칸 id 가 달라지므로 받은 일정으로 다시 계산한다
+    let s = schedule.value
+    if (!s) {
+      s = await ws.ensureWeekSchedule(pl.planId, pl, pl.timeline, w.weekStart, w.weekEnd).catch(() => null)
+      if (!s) return false
+      keep(s)
+      if (isRestDay(restDaysOf(s), todayKey.value)) return true   // 다른 기기에서 이미 쉬어 갔다
+    }
+    const days = restDaysOf(s)
+    const p = planFor(s)
+    if (!p || days.length >= REST_PER_WEEK || !p.rows.length) return false
+    const saved = await ws.updateSchedule(pl.planId, s.weekStart, { items: p.items as WeeklyScheduleItem[], restDays: withRestDay(days, p.day) })
     if (!saved) return false
     keep(saved)
     // 오늘 멈춘 집중이 있는 프로젝트를 옮겼으면 — 그 기기의 집중 기록에 옮겨 간 날(from). 이어서 끝내면 저장할 때 그 칸을 오늘로 되돌린다(미리 하기 저장 길)
@@ -145,7 +174,7 @@ export function useRestDay(board: Board) {
     return true
   }
 
-  return { used, footer, sheetLines, exam, streakSame, nth, cardLines, restNow, undoToday, restToday: board.restToday }
+  return { used, footer, sheetLines, sheetNotes, exam, streakSame, nth, cardLines, cardNotes, restNow, undoToday, restToday: board.restToday }
 }
 
 // ── 주간결산(4-1 ④⑤) — 요일 줄의 쉬어 간 날 · 한 줄 · '쉬어 간 날 빼고' · 지나간 날 바꾸기 · 통계 칸 ──

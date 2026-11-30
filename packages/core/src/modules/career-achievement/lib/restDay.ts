@@ -48,7 +48,8 @@ export const isRestDay = (days: RestDay[], date: string) => days.some((r) => r.d
 export const restLeft = (days: RestDay[]) => Math.max(0, REST_PER_WEEK - days.length)
 
 // ── 오늘 쉬기 ──
-export interface RestRow { item: RestItem; kind: 'move' | 'skip'; to?: string; why?: RestWhy; dayCount?: number }
+// passed = 그 프로젝트가 이미 있어 지나친 날(QA 4 '왜 토요일?') · exam = 시험일이 있는 걸음(진로상담 ◇B)
+export interface RestRow { item: RestItem; kind: 'move' | 'skip'; to?: string; why?: RestWhy; dayCount?: number; passed?: string[]; exam?: boolean }
 export interface RestPlan { rows: RestRow[]; kept: number; items: RestItem[]; day: RestDay }
 
 /**
@@ -79,8 +80,8 @@ export function restPlan(o: {
   const days: string[] = []
   for (let d = addDaysKey(o.today, 1); d <= o.weekEnd && days.length < 14; d = addDaysKey(d, 1)) days.push(d)
   for (const it of left) {
-    const skip = (why: RestWhy) => {
-      rows.push({ item: it, kind: 'skip', why })
+    const skip = (why: RestWhy, exam = false) => {
+      rows.push({ item: it, kind: 'skip', why, ...(exam ? { exam } : {}) })
       skipped.push({ itemType: it.itemType, itemId: it.itemId, ...(it.curriculumWeek != null ? { curriculumWeek: it.curriculumWeek } : {}), why })
     }
     if (it.itemType === 'routine') { skip('routine'); continue }
@@ -90,11 +91,11 @@ export function restPlan(o: {
     const limit = [o.planEnd, p.dateEnd, p.examDate].filter((x): x is string => !!x && DATE_RE.test(x)).sort()[0] ?? null
     const open = days.filter((d) => !limit || d <= limit)
     const to = open.find((d) => !next.some((x) => x.itemType === 'project' && x.itemId === it.itemId && x.date === d))
-    if (!to) { skip(days.length && !open.length ? 'deadline' : 'full'); continue }
+    if (!to) { const why: RestWhy = days.length && !open.length ? 'deadline' : 'full'; skip(why, why === 'deadline' && !!p.examDate); continue }
     const m: RestItem = { ...it, date: to, note: restNote(o.today) }
     next = [...next, m]
     moved.push({ itemId: it.itemId, to })
-    rows.push({ item: it, kind: 'move', to })
+    rows.push({ item: it, kind: 'move', to, passed: open.slice(0, open.indexOf(to)) })
   }
   // 그날 할 일 수(A) — 옮긴 뒤 그 날짜의 칸 수(계획에 있는 것만 — 홈의 '0/3'과 같은 수)
   for (const r of rows) if (r.kind === 'move') r.dayCount = next.filter((x) => x.date === r.to && o.exists(x)).length
@@ -159,28 +160,63 @@ export function undoRest(o: {
   return { items, restDays }
 }
 
-// ── 화면 글(해요체 · 시안 3판 그대로) ──
-/** 시트의 줄 — '내일 해요' · '수요일에 해요' · '오늘은 건너뛰어요' · '이번 주에는 옮길 날이 없어 건너뛰어요' */
-export function restRowLabel(r: RestRow, today: string): string {
-  if (r.kind === 'move' && r.to) return r.to === addDaysKey(today, 1) ? '내일 해요' : `${dowOfKey(r.to)}요일에 해요`
-  return r.why === 'full' || r.why === 'deadline' ? '이번 주에는 옮길 날이 없어 건너뛰어요' : '오늘은 건너뛰어요'
-}
-/** 옮기는 줄의 둘째 줄(A) — '내일 할 일 3개' · '수요일 할 일 3개' */
-export function restDayCountLabel(r: RestRow, today: string): string {
-  if (r.kind !== 'move' || !r.to || r.dayCount == null) return ''
-  return `${r.to === addDaysKey(today, 1) ? '내일' : `${dowOfKey(r.to)}요일`} 할 일 ${r.dayCount}개`
-}
-/** 쉬어 가는 날 카드의 줄 — '수요일로 옮겼어요' · '내일로 옮겼어요' · '오늘은 건너뛰어요' */
-export function restDoneLabel(kind: 'move' | 'skip', to: string | undefined, today: string): string {
-  if (kind === 'move' && to) return to === addDaysKey(today, 1) ? '내일로 옮겼어요' : `${dowOfKey(to)}요일로 옮겼어요`
+// ── 화면 글(해요체 · 시안 3판 + 진로상담 2차 · 사용성 QA 반영 2026-11-30) ──
+/** 건너뛰는 칸의 오른쪽 글 — 과정은 기록만 비운다는 것, 시험 걸음은 시험일이 그대로라는 것을 밝힌다(출결·시험을 앱이 정리해 준다고 읽히지 않게) */
+function skipLabel(why: RestWhy | undefined, exam: boolean): string {
+  if (why === 'period') return '오늘 기록만 비워요'
+  if (why === 'deadline' && exam) return '시험일은 그대로예요'
+  if (why === 'full' || why === 'deadline') return '이번 주에는 옮길 날이 없어 건너뛰어요'
   return '오늘은 건너뛰어요'
 }
-/** '이번 주 쉬어 가기 · 2번 중 1번째' 의 오른쪽 */
-export const restCountLabel = (nth: number) => `${REST_PER_WEEK}번 중 ${nth}번째`
+const dayWord = (to: string, today: string) => (to === addDaysKey(today, 1) ? '내일' : `${dowOfKey(to)}요일`)
+/** 시트의 줄 — '내일 해요' · '수요일에 해요' · '오늘은 건너뛰어요' · '오늘 기록만 비워요' · '시험일은 그대로예요' */
+export function restRowLabel(r: RestRow, today: string): string {
+  if (r.kind === 'move' && r.to) return r.to === addDaysKey(today, 1) ? '내일 해요' : `${dowOfKey(r.to)}요일에 해요`
+  return skipLabel(r.why, !!r.exam)
+}
+/** 옮기는 줄의 둘째 줄(A) — '옮기면 수요일 할 일 3개'. 홈 '오늘 할 일'과 같은 셈(프로젝트 + 루틴 + 과정, 계획에 있는 것만) */
+export function restDayCountLabel(r: RestRow, today: string): string {
+  if (r.kind !== 'move' || !r.to || r.dayCount == null) return ''
+  return `옮기면 ${dayWord(r.to, today)} 할 일 ${r.dayCount}개`
+}
+/** 가까운 날을 지나친 까닭(QA 4) — '내일은 이미 있어요' · '내일~금요일은 이미 있어요'. 지나친 날이 없으면 '' */
+export function restPassedLabel(r: RestRow, today: string): string {
+  const p = r.passed ?? []
+  if (!p.length) return ''
+  const first = dayWord(p[0]!, today)
+  if (p.length === 1) return `${first}은 이미 있어요`
+  return `${first}~${dowOfKey(p[p.length - 1]!)}요일은 이미 있어요`
+}
+/** 쉬어 가는 날 카드의 줄 — '수요일로 옮겼어요' · '내일로 옮겼어요' · '오늘은 건너뛰어요' · '오늘 기록만 비워요' · '시험일은 그대로예요' */
+export function restDoneLabel(kind: 'move' | 'skip', to: string | undefined, today: string, why?: RestWhy, exam = false): string {
+  if (kind === 'move' && to) return to === addDaysKey(today, 1) ? '내일로 옮겼어요' : `${dowOfKey(to)}요일로 옮겼어요`
+  return skipLabel(why, exam)
+}
+/** 목록 아래 한 줄씩(진로상담 ◇B) — 그 칸이 있을 때만 */
+export const REST_NOTE_EXAM = '시험을 못 보게 되면 계획에서 다음 시험일로 바꿔요.'
+export const REST_NOTE_PERIOD = '학교·학원 출석과는 따로예요.'
+export function restNotes(lines: { why?: RestWhy; exam?: boolean }[]): string[] {
+  const out: string[] = []
+  if (lines.some((l) => l.why === 'deadline' && l.exam)) out.push(REST_NOTE_EXAM)
+  if (lines.some((l) => l.why === 'period')) out.push(REST_NOTE_PERIOD)
+  return out
+}
+/** 한 주 횟수(QA 6) — 왼쪽 '한 주에 2번까지'(첫 주면 '첫 주에 2번까지'), 오른쪽 '이번이 1번째'('이번이 1·2번째') */
+export const restLimitLabel = (weekWord: string) => `${weekWord === '첫 주' ? '첫 주' : '한 주'}에 ${REST_PER_WEEK}번까지`
+export const restNthLabel = (from: number, count = 1) => `이번이 ${Array.from({ length: Math.max(1, count) }, (_, i) => from + i).join('·')}번째`
 /** 주간결산 한 줄 — '월요일은 쉬어 갔어요' · '월·목요일은 쉬어 갔어요' */
 export function restLine(dates: string[]): string {
   if (!dates.length) return ''
-  return `${[...dates].sort().map(dowOfKey).join('·')}요일은 쉬어 갔어요`
+  return `${restDowWord(dates)}은 쉬어 갔어요`
+}
+const restDowWord = (dates: string[]) => `${[...dates].sort().map(dowOfKey).join('·')}요일`
+/**
+ * 주간결산 큰 글(진로상담 ◇C) — 쉬어 간 날이 있는 주는 등급 문장 대신 사실 문장 '월요일은 쉬어 가고, 4일을 해냈어요'.
+ * 해낸 날이 0일이면 null(지금 글을 쓴다). 미리 쉰 주·지나간 날을 바꾼 주 같은 규칙
+ */
+export function restHeadline(dates: string[], fullDays: number): string | null {
+  if (!dates.length || fullDays <= 0) return null
+  return `${restDowWord(dates)}은 쉬어 가고, ${fullDays}일을 해냈어요`
 }
 
 /** 시트 맨 위 시험 줄(⚑10) — 오늘부터 EXAM_NEAR_DAYS 일 안의 가장 가까운 시험 하나. 없으면 null */

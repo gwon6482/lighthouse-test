@@ -56,8 +56,9 @@
           </li>
         </ul>
         <!-- 쉬어 간 날(#107) — '월요일은 쉬어 갔어요' · 못 한 지난 날이 있으면 바꾸기(⚑9) -->
-        <div v-if="rest.line.value || rest.lateDays.value.length" class="wv-rest">
-          <p v-if="rest.line.value" class="wv-rest__line">{{ rest.line.value }}</p>
+        <!-- 큰 글이 '월요일은 쉬어 가고, …'(사실 문장)이면 이 줄은 뺀다(진로상담 ◇C) -->
+        <div v-if="(rest.line.value && !restHead) || rest.lateDays.value.length" class="wv-rest">
+          <p v-if="rest.line.value && !restHead" class="wv-rest__line">{{ rest.line.value }}</p>
           <button v-if="rest.lateDays.value.length" type="button" class="wv-rest__link" @click="openLate">쉬어 간 날이 있었나요?</button>
         </div>
         <div class="wv-stats">
@@ -201,7 +202,7 @@
           </label>
         </li>
       </ul>
-      <p class="wv-late-nums"><span>이번 주 쉬어 가기</span><b>{{ restCountLabel(rest.used.value + Math.max(1, latePick.length)) }}</b></p>
+      <p class="wv-late-nums"><span>{{ restLimitLabel('') }}</span><b>{{ restNthLabel(rest.used.value + 1, latePick.length) }}</b></p>
     </ConfirmSheet>
   </div>
 </template>
@@ -220,7 +221,7 @@ import { weekDateRange } from '@/modules/career-design/composables/usePlanTimeli
 import { parsePlanDate, daysBetween } from '../lib/planBoard'
 import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { showToast } from '@/shared/composables/useAppToast'
-import { restCountLabel, dowOfKey } from '../lib/restDay'
+import { restLimitLabel, restNthLabel, dowOfKey } from '../lib/restDay'
 
 const route = useRoute()
 const router = useRouter()
@@ -233,7 +234,7 @@ const {
   paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, nextDays, finishReview, currentEnd,
   periodCards, periodChanges, periodPreview,
   routineCards,
-  examsPassed, examLateIfPace, rest,
+  examsPassed, examLateIfPace, rest, restHead,
 } = useWeekReview()
 // 지나간 날 바꾸기(#107 ⚑9) — 네모 체크박스(여럿 고름), 남은 횟수만큼
 const lateOpen = ref(false)

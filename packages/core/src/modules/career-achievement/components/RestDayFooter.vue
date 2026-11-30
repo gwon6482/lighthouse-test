@@ -16,21 +16,25 @@
     @update:model-value="(v: boolean) => { if (!saving) open = v }" @confirm="confirm"
   >
     <!-- 7일 안에 시험이 있으면 맨 위에 한 줄(⚑10) — 홈 시험 띠와 같은 글. 막지 않고 경고색 없이 -->
+    <!-- 시험 당일이면 '○○ 시험 오늘'(진로상담 ◇B) -->
     <p v-if="rest.exam.value" class="rds__dday">
-      <b>{{ COPY.ddayBadge(rest.exam.value.days) }}</b>
-      <span>{{ COPY.ddayTitle(rest.exam.value.name) }}</span>
+      <template v-if="rest.exam.value.days === 0"><span>{{ COPY.ddayTitle(rest.exam.value.name) }} 오늘</span></template>
+      <template v-else><b>{{ COPY.ddayBadge(rest.exam.value.days) }}</b><span>{{ COPY.ddayTitle(rest.exam.value.name) }}</span></template>
       <small>{{ mdLabel(rest.exam.value.date) }}</small>
     </p>
     <ul class="rds__rows">
       <li v-for="l in rest.sheetLines.value" :key="l.key" class="rds__row">
         <span class="rds__chip" :style="l.chip"><AppIcon :name="l.icon" /></span>
-        <span class="rds__name">{{ l.name }}</span>
+        <!-- 가까운 날을 지나친 까닭은 이름 아래 작게(사용성 QA 4 — '내일 여유 있는데 왜 토요일?') -->
+        <span class="rds__name"><span>{{ l.name }}</span><small v-if="l.passed">{{ l.passed }}</small></span>
         <span class="rds__to" :class="{ 'rds__to--skip': l.skip }"><b>{{ l.label }}</b><small v-if="l.sub">{{ l.sub }}</small></span>
       </li>
     </ul>
+    <p v-for="n in rest.sheetNotes.value" :key="n" class="rds__note">{{ n }}</p>
     <div class="rds__nums">
       <div v-if="rest.streakSame.value"><span>연속 달성</span><b>{{ streak }}일 그대로</b></div>
-      <div><span>{{ weekWord }} 쉬어 가기</span><b>{{ restCountLabel(rest.nth.value) }}</b></div>
+      <!-- '한 주에 2번까지 · 이번이 1번째'(사용성 QA 6 — '2번 중 1번째'가 '지금까지 1번'으로도 읽혔다) -->
+      <div><span>{{ restLimitLabel(weekWord) }}</span><b>{{ restNthLabel(rest.nth.value) }}</b></div>
     </div>
   </ConfirmSheet>
 </template>
@@ -43,7 +47,7 @@ import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { showToast } from '@/shared/composables/useAppToast'
 import { COPY } from '@/modules/career-design/lib/examDateRules'
 import { mdLabel } from '@/modules/career-design/lib/examDate'
-import { restCountLabel } from '../lib/restDay'
+import { restLimitLabel, restNthLabel } from '../lib/restDay'
 import type { useRestDay } from '../composables/useRestDay'
 
 const props = defineProps<{ rest: ReturnType<typeof useRestDay>; streak: number; weekWord: string }>()
@@ -88,7 +92,12 @@ async function confirm() {
   &__rows { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
   &__row { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
   &__chip { flex: 0 0 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; font-size: 16px; }
-  &__name { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: #1A1A1A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__name {
+    flex: 1; min-width: 0; display: grid; gap: 1px;
+    > span { font-size: 14.5px; font-weight: 600; color: #1A1A1A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { font-size: 11.5px; font-weight: 500; color: #6B6F76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+  &__note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #6B6F76; word-break: keep-all; }
   &__to {
     flex: none; display: grid; justify-items: end; gap: 1px; max-width: 52%; text-align: right;
     b { font-size: 13px; font-weight: 700; color: #1A1A1A; }

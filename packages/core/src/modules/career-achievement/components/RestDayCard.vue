@@ -10,6 +10,7 @@
         <span class="rdc__to" :class="{ 'rdc__to--skip': l.skip }">{{ l.label }}</span>
       </li>
     </ul>
+    <p v-for="n in rest.cardNotes.value" :key="n" class="rdc__note">{{ n }}</p>
     <div class="rdc__undo">
       <button type="button" :disabled="busy" @click="undo">쉬기 취소</button>
     </div>
@@ -29,7 +30,8 @@ async function undo() {
   busy.value = true
   const ok = await props.rest.undoToday().catch(() => false)
   busy.value = false
-  if (!ok) showToast('쉬기 취소를 저장하지 못했어요. 잠시 뒤 다시 해 주세요')
+  // 확인 없이 바로 되돌리되, 되돌린 뒤 짧게 알린다(사용성 QA 7)
+  showToast(ok ? '쉬기를 취소했어요' : '쉬기 취소를 저장하지 못했어요. 잠시 뒤 다시 해 주세요')
 }
 </script>
 
@@ -45,6 +47,7 @@ async function undo() {
   &__chip { flex: 0 0 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; font-size: 15px; opacity: 0.6; }
   &__name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; color: #6B6F76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &__to { flex: none; font-size: 12px; font-weight: 600; color: #1A1A1A; &--skip { color: #6B6F76; font-weight: 500; } }
+  &__note { margin: 6px 4px 0; font-size: 12.5px; line-height: 1.45; color: #6B6F76; word-break: keep-all; }
   &__undo {
     display: flex; justify-content: center; margin-top: 4px;
     button {

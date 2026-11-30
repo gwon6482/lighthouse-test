@@ -22,7 +22,7 @@ import { allItemsDone, examAfterChange, examDateOf, type ExamSlot } from '@/modu
 import { datedFlips, datedSpanOf, newFlips, type DatedFlip } from '@/modules/career-design/lib/projectDates'
 import { useCurriculumCompletion } from './useCurriculumCompletion'
 import { useAuthStore } from '@/shared/stores/auth'
-import { isRestDay, restDaysOf } from '../lib/restDay'
+import { isRestDay, restDaysOf, restHeadline } from '../lib/restDay'
 import { useRestReview } from './useRestDay'
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
@@ -143,7 +143,10 @@ export function useWeekReview() {
   // '쌓은 시간' 아래 한 줄 — 둘 이상일 때만('프로젝트 5시간 40분 · 루틴 1시간 58분 · 바로 집중 42분')
   const minutesSplit = computed(() => minutesSplitLine(minutesBy.value))
   const photos = computed(() => weekEntries.value.filter((e) => e.photoUrl).length)
+  // 쉬어 간 날이 있는 주는 등급 문장 대신 사실 문장(진로상담 ◇C — '월요일은 쉬어 가고, 4일을 해냈어요'). 해낸 날 0일이면 null → 아래 지금 글
+  const restHead = computed(() => restHeadline(rest.restDays.value.map((r) => r.date), fullDays.value))
   const headline = computed(() => {
+    if (restHead.value) return restHead.value
     const p = percent.value
     if (!planned.value) return '쉬어 간 한 주였어요'
     if (p >= 90) return '완벽에 가까운 한 주였어요!'
@@ -507,7 +510,7 @@ export function useWeekReview() {
     finishReview,
     range, weekNo, rangeLabel, totalWeeks,
     days, planned, done, percent, fullDays, workDays, minutes, minutesSplit, photos, headline,
-    weekGain, beforePercent, rest,
+    weekGain, beforePercent, rest, restHead,
     weeklyHours, paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, currentEnd,
     nextDays,
     periodCards, periodChanges, periodPreview,
