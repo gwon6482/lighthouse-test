@@ -1,5 +1,5 @@
 // 진로달성 메인(2026-10-28 개편)의 데이터 — 활성 계획 + 완료 기록 + 주간 일정을 화면용으로 묶는다.
-// 계산 규칙은 lib/planBoard.ts(테스트 있음). 예전 메인(CareerAchievementPage copy.vue)의 로직을 옮겨 왔다.
+// 계산 규칙은 lib/planBoard.ts(테스트 있음). 예전 메인(CareerAchievementPage copy.vue — 2026-12-05 지움)의 로직을 옮겨 왔다.
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAchievementStore } from '@/shared/stores/achievement'

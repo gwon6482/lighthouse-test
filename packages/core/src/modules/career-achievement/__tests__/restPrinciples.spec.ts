@@ -238,4 +238,19 @@ describe('화면 글 — 쓰지 않는 말(법률 조건 ②③ · 4-0)', () => 
     for (const w of ['힘든', '지쳤', '무리', '푹 쉬', '컨디션', '회복', '의지', '게으', '완벽']) expect(text).not.toContain(w)
     expect(REST_COPY.weekTop).toBe('이번 주도 끝까지 해냈어요!')
   })
+
+  // 12-05 법률 확인 L1: REST_COPY 밖(lib/restDay.ts COPY·결과 글 함수, 화면 템플릿에 바로 쓴 글)도 함께 지킨다.
+  // R7 죄책감 점검으로 글을 고칠 때 되돌아가지 않게, 이 모듈의 화면·코드 파일 전체(시험 빼고)를 주석을 걷어 내고 훑는다.
+  it('진로달성 모듈 화면·코드 어디에도 건강·상태를 떠올리는 말이 없다', () => {
+    const files = import.meta.glob(['../**/*.ts', '../**/*.vue', '!../__tests__/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    expect(Object.keys(files).length).toBeGreaterThan(10)
+    const strip = (src: string) => src
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1')
+    // '무리'는 '마무리'와 겹쳐 '무리하지'로 본다
+    const words = ['힘든', '지쳤', '무리하지', '푹 쉬', '컨디션', '회복', '의지', '게으', '완벽']
+    const hits = Object.entries(files).flatMap(([path, src]) => words.filter((w) => strip(src).includes(w)).map((w) => `${path}: ${w}`))
+    expect(hits).toEqual([])
+  })
 })
