@@ -205,7 +205,7 @@
                     <span class="cd-popup__option-icon"><AppIcon name="ui-template" /></span>
                     <div class="cd-popup__option-text">
                       <strong>진로백과에서 선택하기</strong>
-                      <span>538개 직업 중 나의 목표 진로를 찾아요</span>
+                      <span>537개 직업 중 나의 목표 진로를 찾아요</span>
                     </div>
                     <span class="cd-popup__option-arrow"><AppIcon name="ui-chevron-right" /></span>
                   </button>
