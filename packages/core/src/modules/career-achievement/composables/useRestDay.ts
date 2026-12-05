@@ -300,7 +300,11 @@ export function useRestDay(board: Board) {
     const s = schedule.value; const pl = plan.value
     if (!s || !pl) return
     const ones = restItemsOf(s)
-    const stale = ones.filter((o) => o.date === todayKey.value && o.itemType === 'project' && board.isProjectDone(o.itemId, todayKey.value))
+    // 그 일의 칸이 오늘로 돌아와 있을 때만 — 다른 기기에서 쉬어 옮긴 뒤(칸은 다른 날에 'rest:<오늘>'로 남음) 이 기기에서 멈춘 집중을 이어서 끝내도
+    // 쉬기 기록은 그대로 둔다. 지우면 횟수가 돌아오고 옮겨 간 칸이 한 번 더 남는다(서버 noteMismatch)
+    const items = s.items ?? []
+    const stale = ones.filter((o) => o.date === todayKey.value && o.itemType === 'project' && board.isProjectDone(o.itemId, todayKey.value)
+      && items.some((x) => x.itemType === 'project' && x.itemId === o.itemId && x.date === todayKey.value))
     if (!stale.length) return
     const saved = await ws.updateSchedule(pl.planId, s.weekStart, { restItems: ones.filter((o) => !stale.includes(o)) })
     if (saved) keep(saved)
@@ -376,9 +380,12 @@ export function useRestReview(board: Board, range: Ref<{ weekStart: string; week
    * 옮긴 칸을 마쳤나(D1 · 데이터 평가 1) — 최종 to 날에 그 칸을 끝냄. 미리 하기로 당겨 끝낸 칸('ahead:<to>')도 마침.
    * 예전엔 쉰 날 뒤 ~ 주 끝에 그 프로젝트를 한 번이라도 끝내면 마침이라 원래 칸만 해도 세졌다
    */
-  const movedDone = (itemId: string, to: string) =>
-    board.isProjectDone(itemId, to)
-    || (schedule.value?.items ?? []).some((x) => x.itemType === 'project' && x.itemId === itemId && aheadFromNote(x.note) === to && board.isProjectDone(itemId, x.date))
+  const movedDoneOn = (itemId: string, to: string): string | null => {
+    if (board.isProjectDone(itemId, to)) return to
+    const a = (schedule.value?.items ?? []).find((x) => x.itemType === 'project' && x.itemId === itemId && aheadFromNote(x.note) === to && board.isProjectDone(itemId, x.date))
+    return a ? a.date : null
+  }
+  const movedDone = (itemId: string, to: string) => movedDoneOn(itemId, to) !== null
   /** 결산 통계 칸 5개 + 쉬어 간 할 일 칸 3개(LHT-057) */
   const stats = computed(() => ({ ...restStats(restDays.value, movedDone, restItems.value), ...restOneStats(restDays.value, restItems.value, movedDone) }))
   /**
@@ -394,7 +401,8 @@ export function useRestReview(board: Board, range: Ref<{ weekStart: string; week
     .filter((o) => exists(o))
     .map((o) => {
       const final = o.to ? finalTo(recs.value, o.itemId, o.to) : null
-      const res = restOneResult({ one: o, final, done: !!final && movedDone(o.itemId, final), today: board.todayKey.value, period: o.itemType === 'project' && !!board.projectOf(o.itemId)?.period })
+      const doneOn = final ? movedDoneOn(o.itemId, final) : null
+      const res = restOneResult({ one: o, final, done: doneOn !== null, doneOn: doneOn ?? undefined, today: board.todayKey.value, period: o.itemType === 'project' && !!board.projectOf(o.itemId)?.period })
       const p = o.itemType === 'project' ? board.projectOf(o.itemId) : undefined
       const r = o.itemType === 'routine' ? board.routineOf(o.itemId) : undefined
       const chip = o.itemType === 'routine' ? { icon: 'ui-repeat', chip: { color: ROUTINE_COLOR, background: ROUTINE_TINT } }
@@ -404,5 +412,5 @@ export function useRestReview(board: Board, range: Ref<{ weekStart: string; week
       return { key: `${o.date}:${o.itemType}:${o.itemId}`, name: p?.name ?? r?.name ?? '', from: REST_COPY.oneReviewFrom(dowOfKey(o.date)), text, missed: res.missed, kind: res.kind, ...chip }
     }))
 
-  return { restDays, isOff, line, excluded, lateDays, left, used, leftOn, saveLate, stats, streakKept, movedDone, oneLines }
+  return { restDays, isOff, line, excluded, lateDays, left, used, leftOn, saveLate, stats, streakKept, movedDone, movedDoneOn, oneLines }
 }

@@ -467,11 +467,12 @@ export const REVIEW_CALC = 2
 // ── 할 일 하나 쉬기 — 결산 묶음의 결과(⚑7 · ◇C · R4) ──
 /**
  * 결산 묶음 한 줄의 결과 — kind: did('화요일에 했어요') · moved('화요일로 옮겼어요', missed 면 ' · 못 했어요' 덧붙임) · skipped('건너뛰었어요' · 과정은 '기록을 비웠어요').
- * final = 이어진 순서를 따라간 최종 자리(finalTo — null 이면 건너뜀), done = 그날 끝냄(ahead:<final> 포함). 못 했어요는 그날이 지났을 때만
+ * final = 이어진 순서를 따라간 최종 자리(finalTo — null 이면 건너뜀), done = 그날 끝냄(ahead:<final> 포함 · D1 판정 그대로).
+ * doneOn = 실제로 끝낸 날 — 미리 하기로 당겨 끝냈으면 그 날('○요일에 했어요'의 요일). 없으면 final. 못 했어요는 그날이 지났을 때만
  */
-export function restOneResult(o: { one: RestOne; final: string | null; done: boolean; today: string; period?: boolean }): { kind: 'did' | 'moved' | 'skipped'; dow: string; missed: boolean; period: boolean } {
+export function restOneResult(o: { one: RestOne; final: string | null; done: boolean; doneOn?: string; today: string; period?: boolean }): { kind: 'did' | 'moved' | 'skipped'; dow: string; missed: boolean; period: boolean } {
   if (!o.one.to || !o.final) return { kind: 'skipped', dow: '', missed: false, period: !o.one.to && (o.one.why === 'period' || !!o.period) }
   const dow = dowOfKey(o.final)
-  if (o.done) return { kind: 'did', dow, missed: false, period: false }
+  if (o.done) return { kind: 'did', dow: dowOfKey(o.doneOn ?? o.final), missed: false, period: false }
   return { kind: 'moved', dow, missed: o.final < o.today, period: false }
 }

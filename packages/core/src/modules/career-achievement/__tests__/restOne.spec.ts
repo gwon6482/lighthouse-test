@@ -220,7 +220,7 @@ vi.mock('../composables/useWeeklySchedule', async (orig) => {
     }),
   }
 })
-const { useRestDay } = await import('../composables/useRestDay')
+const { useRestDay, useRestReview } = await import('../composables/useRestDay')
 const figma = { id: 'figma', name: '피그마 익히기', category: 'skill', days: ['월', '화', '목', '금'], duration: 60, goal: '', curriculum: [{ week: 1, title: '기초', items: ['a'] }, { week: 2, title: '기초', items: ['b'] }] }
 const uiP = { id: 'ui', name: 'UI 디자인 원칙', category: 'knowledge', days: ['월', '수', '금'], duration: 45, goal: '', curriculum: [{ week: 1, title: '기초', items: ['a'] }, { week: 2, title: '기초', items: ['b'] }] }
 const planObj = { planId: 'p1', startDate: '2026-11-02', endDate: '2027-08-01', reviewDay: '월', projects: [figma, uiP], routines: [], timeline: [{ week: 5, projects: [{ id: 'figma' }, { id: 'ui' }] }] }
@@ -311,6 +311,51 @@ describe('5·6·12·15. 홈 메뉴·저장(useRestDay().one)', () => {
     await useRestDay(board as never).one.tidyOnes()
     expect(saved.put).toEqual([{ restItems: [] }])
     expect(restItemsOf(board.schedules.value[0]!)).toEqual([])
+  })
+})
+
+// ── 배포 전 점검(lead) 버그 2개 — 실패 장면을 그대로 재현 ──
+describe('배포 전 점검 — 정리 조건 · 결산 요일', () => {
+  beforeEach(() => { saved.ensure = null; saved.put = [] })
+
+  it('정리 — 칸이 다른 날(rest:<오늘>)에 있으면 오늘 끝냈어도 쉬기 기록을 지우지 않는다(다른 기기에서 쉬고 이 기기에서 이어서 끝냄)', async () => {
+    // 기기 B 가 UI 를 화요일로 옮김 → 기기 A 는 from 을 모른 채 멈춘 집중을 이어서 끝내 평소 저장 → 화요일 칸은 그대로 남음
+    const board = makeBoard(['ui'])
+    saved.ensure = doc({
+      items: [
+        { id: 'a', itemType: 'project', itemId: 'figma', date: MON, curriculumWeek: 1 }, { id: 'c', itemType: 'project', itemId: 'figma', date: TUE, curriculumWeek: 1 },
+        { id: 'b', itemType: 'project', itemId: 'ui', date: TUE, curriculumWeek: 1, note: `rest:${MON}` }, { id: 'd', itemType: 'project', itemId: 'ui', date: WED, curriculumWeek: 1 },
+      ],
+      restItems: [{ date: MON, itemType: 'project', itemId: 'ui', to: TUE }],
+    })
+    board.schedules.value = [saved.ensure]
+    await useRestDay(board as never).one.tidyOnes()
+    expect(saved.put).toEqual([])
+    expect(restItemsOf(board.schedules.value[0]!)).toEqual([{ date: MON, itemType: 'project', itemId: 'ui', to: TUE }])
+  })
+
+  it('결산 — 옮긴 칸을 미리 하기로 당겨 끝냈으면 실제로 끝낸 요일로 쓴다(D1 마침 판정은 그대로)', () => {
+    // 월요일에 UI 를 수요일로 옮김 → 화요일에 '미리 해 둘 수 있어요'로 당겨 끝냄(표시 ahead:수)
+    const doneOn = new Set([`ui|${TUE}`])
+    const board = {
+      ...makeBoard(), todayKey: ref(SUN), streakSince: ref(null),
+      isProjectDone: (id: string, d: string) => doneOn.has(`${id}|${d}`),
+    }
+    board.schedules.value = [doc({
+      items: [
+        { id: 'a', itemType: 'project', itemId: 'figma', date: MON, curriculumWeek: 1 },
+        { id: 'b', itemType: 'project', itemId: 'ui', date: TUE, curriculumWeek: 1, note: `ahead:${WED}` },
+      ],
+      restItems: [{ date: MON, itemType: 'project', itemId: 'ui', to: WED }],
+    })]
+    const r = useRestReview(board as never, ref({ weekStart: MON, weekEnd: SUN }), ref([]))
+    expect(r.oneLines.value.map((l) => [l.kind, l.text])).toEqual([['did', '화요일에 했어요']])
+    expect(r.movedDoneOn('ui', WED)).toBe(TUE)
+    expect(r.movedDone('ui', WED)).toBe(true)
+    expect(r.stats.value.restItemsMovedDone).toBe(1)
+    // 수요일 그날 끝냈으면 수요일
+    doneOn.clear(); doneOn.add(`ui|${WED}`)
+    expect(restOneResult({ one: { date: MON, itemType: 'project', itemId: 'ui', to: WED }, final: WED, done: true, doneOn: r.movedDoneOn('ui', WED)!, today: SUN }).dow).toBe('수')
   })
 })
 
