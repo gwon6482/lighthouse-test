@@ -298,6 +298,7 @@ export function collegeYearsOf(prep: Pick<JobPreparation, 'paths' | 'projects'> 
 //   exam      면허 국가시험(cert · national-license — 과정 꼴인 '2급 과목 이수'는 뺀다)            P2 졸업 전에 둔다. 넘치면 줄인다
 //   practice  학교 실습·봉사(edu required-course 현장 실습 · activity)                         P1 뺀다. 되돌리기 대신 '학년을 고쳐 주세요'
 //   class     전공 수업 내용(edu major · required-course 강의)                                 P1 뺀다. '아직 안 했어요'로 되돌린다(복습할 사람)
+//             단 교사 계획에서 꼭 하는 임용시험이 없는 갈래(기간제·사립 유치원)의 전공 공부(edu major)는 self 처럼 옮긴다(2026-12-10 오너)
 //   teaching  교직이수(cp.teaching-course) — 학교가 정한 때에 뽑는 과정                         P1 뺀다. 되돌리기 없음
 //   academy   그 밖의 학과 과정 안 교육(조종사 비행 교육 — 자료 메모 '학과 과정 안에서 한다')     뺀다. 비용이 큰 핵심 걸음이라 되돌리기는 남긴다
 //   self      스스로 하는 걸음(어학·자격·술기·복습·지원 준비 등)                               P3 빼지 않고 졸업 뒤로 옮긴다(줄여 넣지 않는다)
@@ -319,6 +320,7 @@ export function riderKindOf(p: PrepProject): RiderKind {
 const KUKSIWON = (p: PrepProject) => /^cp\.license-/.test(p.id) || p.id === 'cp.sanitarian'
 const examShortReason = (p: PrepProject) =>
   `졸업 전에 끝나게 앞부분을 줄였어요. 시험 날짜는 ${KUKSIWON(p) ? '국시원 ' : ''}공고로 확인해요`
+const TEACHER_EXAM_REF = 'cp.teacher-exam'
 export const MOVED_REASON = '졸업 전에 다 들어가지 않아 졸업 뒤로 옮겼어요'
 export const TEACHING_REASON = '교직이수는 학교가 정한 때에 뽑아요. 하고 있다면 학교 과정에서 이어져요.'
 
@@ -359,7 +361,7 @@ export function fitExamWeeks(weeks: number[], R: number): number[] {
  *   과정 안에 남는 걸음은 R주를 넘지 않아(1주씩도 안 들어가는 국가시험 빼고) 국가시험이 밀리지 않는다.
  *   줄을 다시 세운다 — 과정 바로 뒤에 과정 안에 남는 걸음(자료 순서), 그다음 졸업 뒤로 옮긴 걸음과 과정 뒤 걸음(자료 순서)
  */
-function fitRiders(rows: SituationRow[], courseIdx: number, R: number, y: number, last: boolean, restored: ReadonlySet<string>, changes: SituationChange[]): SituationRow[] {
+function fitRiders(rows: SituationRow[], courseIdx: number, R: number, y: number, last: boolean, restored: ReadonlySet<string>, changes: SituationChange[], keepStudy = false): SituationRow[] {
   let blockEnd = rows.length
   for (let i = courseIdx + 1; i < rows.length; i++) if (rows[i]!.project.course) { blockEnd = i; break }
   const riders: number[] = []
@@ -367,7 +369,9 @@ function fitRiders(rows: SituationRow[], courseIdx: number, R: number, y: number
   const W = riders.reduce((n, i) => n + rows[i]!.project.weeks, 0)
   if (W <= R) return rows
 
-  const kind = new Map(riders.map((i) => [i, riderKindOf(rows[i]!.project)]))
+  // keepStudy — 교사 계획인데 이 갈래엔 꼭 하는 임용시험이 없다(기간제·사립 유치원). 전공 공부(내용학·누리과정)가 졸업 뒤 공부를 대신하니 빼지 않고 옮긴다(2026-12-10 오너)
+  const kindOf = (p: PrepProject): RiderKind => { const k = riderKindOf(p); return keepStudy && k === 'class' && p.subtype === 'major' ? 'self' : k }
+  const kind = new Map(riders.map((i) => [i, kindOf(rows[i]!.project)]))
   const isRestored = (i: number) => (kind.get(i) === 'class' || kind.get(i) === 'academy') && restored.has(rows[i]!.item.ref)
   const movable = (i: number) => kind.get(i) === 'self' || isRestored(i)
 
@@ -558,9 +562,12 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
   }
 
   // 넘치는 과정 중 걸음(정20-B · 2026-12-10 P1~P3) — 학사 일정으로 센 학부 과정마다
+  // 교사 계획(어느 갈래엔 임용시험이 있다)인데 이 갈래엔 꼭 하는 임용시험이 없으면 전공 공부를 옮긴다(진로상담 3차 · 2026-12-10 오너)
+  const hasExam = (pp: PrepPath) => pp.items.some((i) => i.ref === TEACHER_EXAM_REF && !i.optional)
+  const keepStudy = prep.paths.some((pp) => pp.items.some((i) => i.ref === TEACHER_EXAM_REF)) && !hasExam(path)
   for (const c of courses) {
     const idx = rows.findIndex((r) => r.project === c.project)
-    if (idx >= 0) rows = fitRiders(rows, idx, c.R, c.y, c.last, restored, changes)
+    if (idx >= 0) rows = fitRiders(rows, idx, c.R, c.y, c.last, restored, changes, keepStudy)
   }
 
   const sum = sumWeeks(rows.map((r) => ({ item: { ...r.item, during: r.during }, project: r.project })))

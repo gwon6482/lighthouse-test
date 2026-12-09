@@ -161,16 +161,18 @@ export function useWeekReview() {
   const progress = board.progress
   const weekGain = computed(() => {
     const pl = plan.value; const wk = weekNo.value
-    if (!pl || !wk) return { items: [] as { project: string; color: string; text: string }[], count: 0 }
+    if (!pl || !wk) return { items: [] as { project: string; color: string; text: string }[], count: 0, placed: 0 }
     const items: { project: string; color: string; text: string }[] = []
+    // 이번 주에 놓인 커리큘럼 항목 수 — 0이면 '이번 주는 배치된 할 일이 없어요'(2026-12-10 오너: 대학 입학 전 빈 주·날짜 프로젝트 앞 빈 주)
+    let placed = 0
     for (const p of pl.projects) {
       const sw = projectStartWeek(pl.timeline, p.id)
       if (sw === null) continue
       const cw = p.curriculum?.find((c) => sw + c.week - 1 === wk)
       if (!cw) continue
-      weekEntriesOf(cw).forEach((text, i) => { if (board.isItemDone(p.id, cw.week, i)) items.push({ project: p.name, color: categoryColor(p.category), text }) })
+      weekEntriesOf(cw).forEach((text, i) => { placed++; if (board.isItemDone(p.id, cw.week, i)) items.push({ project: p.name, color: categoryColor(p.category), text }) })
     }
-    return { items, count: items.length }
+    return { items, count: items.length, placed }
   })
   const beforePercent = computed(() => {
     const t = progress.value.total

@@ -536,6 +536,25 @@ describe('넘치는 과정 중 걸음(정20-B → 2026-12-10 진로상담 3차 P
     expect(dec.changes.find((c) => c.ref === 'p.study')).toMatchObject({ restored: true, movedAfter: true })
   })
 
+  it('교사 계획에서 꼭 하는 임용시험이 없는 갈래(기간제·사립 유치원) — 전공 공부는 빼지 않고 졸업 뒤로 옮긴다(2026-12-10 오너)', () => {
+    // 다른 갈래에 임용시험이 있는 교사 계획 · 이 갈래엔 없다
+    const teacher = (examInThisPath: 'none' | 'optional' | 'required') => (prep: JobPreparation) => {
+      withStudy(6)(prep)
+      prep.projects['cp.teacher-exam'] = project('cp.teacher-exam', 52, { type: 'hiring', subtype: 'civil', category: 'knowledge', method: 'lecture' })
+      prep.paths.push({ ...prep.paths[0]!, track: 'other', items: [...prep.paths[0]!.items, item('cp.teacher-exam', 9)] })
+      if (examInThisPath !== 'none') prep.paths[0]!.items.push(item('cp.teacher-exam', 9, examInThisPath === 'optional' ? { optional: true } : {}))
+    }
+    for (const t of ['none', 'optional'] as const) {
+      const r = four(DEC9, undefined, teacher(t))
+      expect([t, r.changes.find((c) => c.ref === 'p.study')]).toEqual([t, expect.objectContaining({ kind: 'move', reason: MOVED_REASON })])
+      expect(r.rows.find((x) => x.project.id === 'p.study')!.during).toBe(false)
+    }
+    // 꼭 하는 임용시험이 있으면 지금처럼 뺀다(졸업 뒤 임용 공부 52주가 있다)
+    expect(four(DEC9, undefined, teacher('required')).changes.find((c) => c.ref === 'p.study')).toMatchObject({ kind: 'cut', restorable: true })
+    // 교사 계획이 아니면 지금처럼 뺀다
+    expect(four(DEC9, undefined, withStudy(6)).changes.find((c) => c.ref === 'p.study')).toMatchObject({ kind: 'cut', restorable: true })
+  })
+
   it('학교 실습은 되돌리기 대신 학년 고치기(restored 를 넘겨도 다시 들어오지 않는다)', () => {
     const r = four(DEC9, new Set(['p.clinical']))
     expect(r.rows.some((x) => x.project.id === 'p.clinical')).toBe(false)
