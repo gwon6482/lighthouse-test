@@ -1,56 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applySituation, asksRelated, haveCandidates, isHad, haveRefOf, situationSentence, toHaeyo, trimFront,
+  applySituation, graduationEnd, remainingCourseWeeks, asksRelated, haveCandidates, isHad, haveRefOf, situationSentence, toHaeyo, trimFront,
   pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave,
 } from '../lib/situation'
 import { buildPlanTemplates, buildSituationTemplate } from '../composables/usePlanTemplates'
 import type { JobPreparation, PrepItem, PrepProject } from '@/modules/encyclopedia/types/encyclopedia'
 import type { CareerProfile } from '../types/career-design'
 
-// 내 진로상황으로 예시 진로설계를 맞추는 규칙(2026-11-16) — 시안의 '답에 따라 계획이 바뀌는 규칙'
-const project = (id: string, weeks: number, over: Partial<PrepProject> = {}): PrepProject => ({
-  id, name: id, type: 'skill', typeName: null, subtype: null, subtypeName: null,
-  category: 'skill', method: 'practice', level: '입문', daysPerWeek: 3, minutesPerSession: 60,
-  goal: '', phases: [{ weeks, title: id, items: ['가'] }], weeks, scope: 'job', basis: null, ...over,
-})
-const item = (ref: string, step: number, over: Partial<PrepItem> = {}): PrepItem => ({ ref, step, major: true, optional: false, fromTrack: false, ...over })
-const profile = (over: Partial<CareerProfile> = {}): CareerProfile => ({ relatedJobs: [], has: [], records: [], ...over })
+import { item, nurse, profile, project } from './nurseFixture'
 
-// 간호사와 같은 모양 — 수능 세트(전공자 생략) → 대학 4년(과정) → 과정 중 걸음 → 졸업 뒤 걸음
-const nurse = (): JobPreparation => {
-  const admission = (id: string, w: number) => project(id, w, { type: 'edu', subtype: 'admission', category: 'qualification' })
-  const projects: Record<string, PrepProject> = {
-    'cp.csat-a': admission('cp.csat-a', 20), 'cp.csat-b': admission('cp.csat-b', 16), 'cp.csat-c': admission('cp.csat-c', 12), 'cp.apply': admission('cp.apply', 4),
-    'cp.degree-4y': project('cp.degree-4y', 208, { type: 'edu', subtype: 'major', category: 'knowledge', course: true, phases: [{ weeks: 52, title: '1학년', items: ['가'] }, { weeks: 104, title: '2~3학년', items: ['나'] }, { weeks: 52, title: '4학년', items: ['다'] }] }),
-    'cp.bls': project('cp.bls', 1, { type: 'cert', subtype: 'basic', category: 'qualification', haveLabel: 'BLS(기본소생술) 수료' }),
-    'p.clinical': project('p.clinical', 25, { type: 'edu', subtype: 'required-course', category: 'experience' }),
-    'p.skills': project('p.skills', 3, { type: 'skill', subtype: 'field' }),
-    'cp.license': project('cp.license', 16, { type: 'cert', subtype: 'national-license', category: 'qualification', haveLabel: '보건의료 면허', haveByNote: true }),
-    'cp.hospital': project('cp.hospital', 4, { type: 'hiring', subtype: 'interview', category: 'qualification' }),
-    'cp.resume': project('cp.resume', 3, { type: 'hiring', subtype: 'interview', category: 'qualification' }),
-    'cp.toeic': project('cp.toeic', 8, { type: 'cert', subtype: 'language', category: 'qualification', mayHave: true, haveLabel: '토익 점수' }),
-  }
-  const skip = '이미 간호학과에 다니고 있다'
-  return {
-    jobCode: '304004', title: '간호사', displayName: '간호사', shared: false,
-    plan: { jobCode: '304004', title: '간호사', displayName: '간호사', family: 'health', familyName: null, status: 'draft', updatedAt: null, summary: '', gate: null, caution: null, checked: null, relatedMajor: '간호학과' },
-    tracks: [], defaultTrack: null,
-    paths: [{
-      track: null,
-      items: [
-        item('cp.csat-a', 1, { major: false, skip }), item('cp.csat-b', 1.1, { major: false, skip }), item('cp.csat-c', 1.2, { major: false, skip }), item('cp.apply', 1.3, { major: false, skip }),
-        item('cp.degree-4y', 1.35, { major: false, skip }),
-        item('cp.bls', 4, { during: true }), item('p.clinical', 5, { during: true }), item('p.skills', 7, { during: true }),
-        item('cp.toeic', 8, { optional: true }),
-        item('cp.license', 9, { during: true, note: '간호사 국가시험' }),
-        item('cp.hospital', 10), item('cp.resume', 11),
-      ],
-      totals: { nonMajor: { count: 0, weeks: 0 }, major: { count: 0, weeks: 0 }, optional: 1 },
-    }],
-    projects,
-  }
-}
-const run = (p: CareerProfile) => { const prep = nurse(); return applySituation(prep, prep.paths[0]!, p) }
+// 학사 일정(2026-12-09 정20-A) — 학년 첫날(3월 2일)에 세면 예전 '남은 해 × 52주'와 같은 값이 나온다. 날짜별 값은 아래 '학사 일정' 묶음
+const MARCH = new Date(2026, 2, 2)
+const run = (p: CareerProfile, today: Date = MARCH) => { const prep = nurse(); return applySituation(prep, prep.paths[0]!, p, { today }) }
 const names = (r: ReturnType<typeof run>) => r.rows.map((x) => x.project.id)
 const related = { relatedJobs: [{ jobCode: '304004', name: '간호사' }] }
 
@@ -66,12 +27,12 @@ describe('내 진로상황 — 학교와 관련 학과', () => {
     const r = run(profile({ school: 'college', year: 2, ...related, has: [{ ref: 'cp.bls', name: 'BLS(기본소생술) 수료' }] }))
     expect(names(r)).toEqual(['cp.degree-4y', 'p.clinical', 'p.skills', 'cp.license', 'cp.hospital', 'cp.resume'])
     expect(r.rows[0]!.project.weeks).toBe(156)
-    expect(r.rows[0]!.project.name).toBe('cp.degree-4y(남은 3년)')
+    expect(r.rows[0]!.project.name).toBe('cp.degree-4y(2029년 2월까지)')
     expect(r.rows[0]!.project.phases.map((ph) => ph.weeks)).toEqual([104, 52])     // 1학년을 앞에서 뺐다
     expect(r.weeks).toBe(156 + 4 + 3)                                               // 과정 중 걸음은 남은 3년 안에
     expect(r.courseWeeks).toBe(156)
     expect(r.changes.filter((c) => c.kind === 'cut').map((c) => c.reason)).toEqual(['간호학과에 다니고 있어요', '간호학과에 다니고 있어요', '간호학과에 다니고 있어요', '간호학과에 다니고 있어요', '이미 해 뒀어요'])
-    expect(r.changes.find((c) => c.kind === 'shorten')).toMatchObject({ reason: '2학년이에요(이번 학년 포함)', fromWeeks: 208, toWeeks: 156 })
+    expect(r.changes.find((c) => c.kind === 'shorten')).toMatchObject({ reason: '2학년이에요 · 졸업까지 남은 기간으로 셌어요', fromWeeks: 208, toWeeks: 156, toLabel: '2029년 2월까지(156주)' })
   })
 
   it('4학년 이상은 마지막 1년만', () => {
@@ -116,12 +77,12 @@ describe('내 진로상황 — 학교와 관련 학과', () => {
   })
 
   it('템플릿 카드 — 이유와 함께 하나의 플랜, 과정 중 표시는 남은 과정에 붙는다', () => {
-    const t = buildSituationTemplate(nurse(), null, profile({ school: 'college', year: 2, ...related }))!
+    const t = buildSituationTemplate(nurse(), null, profile({ school: 'college', year: 2, ...related }), { today: MARCH })!
     expect(t.stage).toBe('mine')
     expect(t.who).toBe('간호학과 2학년이에요')
     expect(t.weeks).toBe(156 + 4 + 3)
     expect(t.projects.map((p) => [p.name, !!p.course, !!p.during, p.curriculum?.length])).toEqual([
-      ['cp.degree-4y(남은 3년)', true, false, 156], ['cp.bls', false, true, 1], ['p.clinical', false, true, 25], ['p.skills', false, true, 3],
+      ['cp.degree-4y(2029년 2월까지)', true, false, 156], ['cp.bls', false, true, 1], ['p.clinical', false, true, 25], ['p.skills', false, true, 3],
       ['cp.license', false, true, 16], ['cp.hospital', false, false, 4], ['cp.resume', false, false, 3],
     ])
     expect(t.optional.map((o) => o.name)).toEqual(['cp.toeic'])
@@ -134,7 +95,7 @@ describe('내 진로상황 — 법조·전공 과목·대학원', () => {
     for (const i of prep.paths[0]!.items) if (!i.major) i.skipFor = 'any'
     prep.plan.relatedMajor = null
     expect(asksRelated(prep)).toBe(false)
-    const enrolled = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 3 }))
+    const enrolled = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 3 }), { today: MARCH })
     expect(enrolled.changes.filter((c) => c.kind === 'cut').map((c) => c.reason)).toEqual(Array(4).fill('대학에 다니고 있어요'))
     expect(enrolled.rows[0]!.project.weeks).toBe(104)
     const graduated = applySituation(prep, prep.paths[0]!, profile({ school: 'college_grad' }))
@@ -440,5 +401,99 @@ describe('짝 걸음 — 연수', () => {
     )
     expect(isOwned(prep, [{ ref: 'cp.voice', name: 'x' }], prep.paths[0]!.items[0]!, prep.projects['cp.voice-training']!)).toBe(false)
     expect(haveTargetOf(prep, prep.paths[0]!.items[1]!, prep.projects['p.semi-training']!).pair).toBeUndefined()
+  })
+})
+
+// ── 2026-12-09 정20 — 재학생 계산(LHT-082 ①-가) ──
+const DEC9 = new Date(2026, 11, 9)
+describe('학사 일정으로 남은 학년(정20-A)', () => {
+  it('2026-12-09 — 4년 과정 1학년 168주 · 2학년 116주 · 3학년 64주 · 4학년 12주', () => {
+    expect([1, 2, 3, 4].map((y) => remainingCourseWeeks(DEC9, 208, y))).toEqual([168, 116, 64, 12])
+  })
+  it('2·3·5·6년 과정 — 학년이 과정 연수보다 크면 마지막 학년', () => {
+    expect([1, 2, 3].map((y) => remainingCourseWeeks(DEC9, 104, y))).toEqual([64, 12, 12])
+    expect([1, 2, 3, 4].map((y) => remainingCourseWeeks(DEC9, 156, y))).toEqual([116, 64, 12, 12])
+    expect([1, 3, 5].map((y) => remainingCourseWeeks(DEC9, 260, y))).toEqual([220, 116, 12])
+    expect([1, 4, 6].map((y) => remainingCourseWeeks(DEC9, 312, y))).toEqual([273, 116, 12])
+  })
+  it('1~2월은 지난해에 시작한 학사 연도 — 2027-01-15의 3학년은 2028년 2월 졸업', () => {
+    expect(graduationEnd(new Date(2027, 0, 15), 4, 3)).toEqual(new Date(2028, 1, 29))
+    expect(remainingCourseWeeks(new Date(2027, 0, 15), 208, 3)).toBe(59)
+  })
+  it('3월 첫날의 1학년은 과정 전체(예전 계산보다 길게 잡지 않는다 — I4) · 8월의 3학년', () => {
+    expect(remainingCourseWeeks(new Date(2026, 2, 1), 208, 1)).toBe(208)
+    expect(remainingCourseWeeks(new Date(2026, 2, 2), 208, 1)).toBe(208)
+    expect(remainingCourseWeeks(new Date(2026, 7, 20), 208, 3)).toBe(80)
+  })
+  it('남은 과정은 1주 이상이고 예전 계산(남은 해 × 52)보다 길지 않다(I4) — 한 해 동안 날마다', () => {
+    for (let d = 0; d < 366; d++) {
+      const today = new Date(2026, 2, 1 + d)
+      for (const w of [104, 156, 208, 260, 312]) {
+        const total = Math.round(w / 52)
+        for (let y = 1; y <= total; y++) {
+          const r = remainingCourseWeeks(today, w, y)
+          expect(r).toBeGreaterThanOrEqual(1)
+          expect(r).toBeLessThanOrEqual((total - y + 1) * 52)
+        }
+      }
+    }
+  })
+  it('관련 학과 3학년(12-09) — 대학 과정이 2028년 2월까지 64주, 이름과 바뀐 것 줄', () => {
+    const r = run(profile({ school: 'college', year: 3, ...related }), DEC9)
+    expect(r.rows[0]!.project).toMatchObject({ name: 'cp.degree-4y(2028년 2월까지)', weeks: 64 })
+    expect(r.changes.find((c) => c.kind === 'shorten')).toMatchObject({ reason: '3학년이에요 · 졸업까지 남은 기간으로 셌어요', toLabel: '2028년 2월까지(64주)' })
+    expect(r.changes.some((c) => c.restorable)).toBe(false)   // 딸린 걸음 45주 ≤ 64주 — 넘치지 않는다
+  })
+  it('학년을 적지 않았으면 1학년으로 세고 그렇게 셌다고 밝힌다(정20-D) — 과정을 세는 사람에게만', () => {
+    const r = run(profile({ school: 'college', ...related }), DEC9)
+    expect(r.changes.find((c) => c.kind === 'shorten')).toMatchObject({ reason: '학년을 적지 않아 1학년으로 셌어요', yearAssumed: true, toWeeks: 168 })
+    // 3월 첫날엔 1학년이 과정 전체라 줄이지 않는다 — 그래도 '셈' 줄로 알린다
+    const m = run(profile({ school: 'college', ...related }), new Date(2026, 2, 1))
+    expect(m.changes.find((c) => c.yearAssumed)).toMatchObject({ kind: 'count', reason: '학년을 적지 않아 1학년으로 셌어요' })
+    // 관련 학과가 아니면 과정을 세지 않으니 알리지 않는다
+    expect(run(profile({ school: 'college' }), DEC9).changes.some((c) => c.yearAssumed)).toBe(false)
+  })
+  it('카드 머리 글 — 학년이 없으면 \'간호학과에 다니고 있어요\'(예전 \'간호학과이에요\')', () => {
+    const prep = nurse()
+    expect(situationSentence(prep, profile({ school: 'college', ...related }))).toBe('간호학과에 다니고 있어요')
+    expect(situationSentence(prep, profile({ school: 'college' }))).toBe('대학생이에요')
+  })
+})
+
+describe('넘치는 과정 중 걸음(정20-B)', () => {
+  it('4학년(남은 12주) — 국가시험 준비는 남은 12주로 줄고, 앞의 셋은 이유와 함께 빠진다', () => {
+    const r = run(profile({ school: 'college', year: 4, ...related }), DEC9)
+    expect(r.rows.map((x) => [x.project.id, x.project.weeks])).toEqual([['cp.degree-4y', 12], ['cp.license', 12], ['cp.hospital', 4], ['cp.resume', 3]])
+    expect(r.rows[1]!.project.name).toBe('cp.license(남은 12주)')
+    expect(r.rows[1]!.project.phases.reduce((n, ph) => n + ph.weeks, 0)).toBe(12)
+    expect(r.changes.filter((c) => c.restorable).map((c) => [c.ref, c.reason])).toEqual([
+      ['cp.bls', '4학년이면 학교 과정에서 했을 걸음이에요'], ['p.clinical', '4학년이면 학교 과정에서 했을 걸음이에요'], ['p.skills', '4학년이면 학교 과정에서 했을 걸음이에요'],
+    ])
+    expect(r.changes.find((c) => c.ref === 'cp.license')).toMatchObject({ kind: 'shorten', reason: '졸업 전에 끝나게 앞부분을 줄였어요', fromWeeks: 16, toWeeks: 12, toLabel: '남은 12주' })
+    expect(r.weeks).toBe(12 + 4 + 3)
+  })
+  it('\'아직 안 했어요\'로 되돌리면 그 걸음이 다시 들어온다(체크된 줄로 남는다)', () => {
+    const prep = nurse()
+    const r = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 4, ...related }), { today: DEC9, restored: new Set(['p.clinical']) })
+    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.degree-4y', 'p.clinical', 'cp.license', 'cp.hospital', 'cp.resume'])
+    expect(r.rows[1]!.during).toBe(true)
+    expect(r.changes.find((c) => c.ref === 'p.clinical')).toMatchObject({ restorable: true, restored: true })
+  })
+  it('학교가 하는 걸음이 처음으로 넘치면 줄이지 않고 뺀다', () => {
+    const prep = nurse()
+    prep.paths[0]!.items = prep.paths[0]!.items.filter((i) => i.ref !== 'cp.license')   // 맨 뒤가 임상실습(학교 일)
+    const r = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 4, ...related }), { today: DEC9 })
+    // 남은 12주: 기본간호술 3주가 들어가고(9주 남음), 임상실습 25주는 학교 일이라 뺀다 — 그 앞 BLS도 뺀다
+    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.degree-4y', 'p.skills', 'cp.hospital', 'cp.resume'])
+    expect(r.changes.filter((c) => c.restorable).map((c) => c.ref)).toEqual(['cp.bls', 'p.clinical'])
+  })
+  it('딸린 걸음이 남은 과정에 들어가면(W ≤ R) 바뀌는 것이 없다', () => {
+    const r = run(profile({ school: 'college', year: 2, ...related }), DEC9)
+    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.degree-4y', 'cp.bls', 'p.clinical', 'p.skills', 'cp.license', 'cp.hospital', 'cp.resume'])
+    expect(r.changes.some((c) => c.restorable)).toBe(false)
+  })
+  it('고등학생·졸업자는 넘침 규칙 밖(지금과 같다)', () => {
+    expect(run(profile({ school: 'high' }), DEC9).changes).toEqual([])
+    expect(run(profile({ school: 'college_grad', ...related }), DEC9).changes.some((c) => c.restorable)).toBe(false)
   })
 })

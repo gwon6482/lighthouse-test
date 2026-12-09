@@ -426,7 +426,7 @@ const weekRows = computed<WeekRow[]>(() => {
 })
 
 // ── 시험일 역산(2026-11-22) ─────────────────────────
-const examCtx = computed(() => ({ startDate: draftPlan.startDate, reviewDay: draftPlan.reviewDay }))
+const examCtx = computed(() => ({ startDate: draftPlan.startDate, reviewDay: draftPlan.reviewDay, newPlan: !editing.value }))
 const timelineStarts = computed(() => startsOf(draftTimeline.value.flatMap((sl) => sl.projects.map((project) => ({ week: sl.week, project })))))
 const examSlots = computed(() => (draftPlan.startDate ? examReport(draftPlan.projects, timelineStarts.value, examCtx.value) : []))
 const spareSlots = computed(() => examSlots.value.filter((x) => x.verdict === 'ahead'))
@@ -458,7 +458,7 @@ const examPins = computed(() => {
 
 // ── 날짜로 정한 걸음(2026-11-25) — 알림 줄 ──
 // 앞 순서 걸음이 날짜 걸음 전에 못 끝나 뒤로 갔으면 한 줄. 새 계획이고 자동 배치 그대로면 앞에 들어가는 속도의 이름을 댄다
-const datedCtx = computed(() => ({ startDate: draftPlan.startDate || toDateKey(getToday()), reviewDay: draftPlan.reviewDay }))
+const datedCtx = computed(() => ({ startDate: draftPlan.startDate || toDateKey(getToday()), reviewDay: draftPlan.reviewDay, newPlan: !editing.value }))
 const rangeTight = (p: Project) => datedRange(p, '~')
 function fasterPaceFor(datedId: string): string {
   const now = draftPlan.weeklyHours

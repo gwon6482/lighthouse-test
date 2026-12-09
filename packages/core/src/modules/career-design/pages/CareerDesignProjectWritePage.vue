@@ -345,7 +345,7 @@ import {
   methodsOf, methodDef, methodFits, methodIcon, doneLabel, missingMethodField, QUALIFICATION_EXTRA,
   type ProjectMethod, type MethodField,
 } from '../composables/projectMethods'
-import { takesExamDate } from '../lib/examDate'
+import { examDateHidden, takesExamDate } from '../lib/examDate'
 import { PART, isExam } from '../lib/examPace'
 import { canUseDates, fitCurriculumToWeeks, isDateKey, isPlainPhases, runsInDates, spanOfDates } from '../lib/projectDates'
 import { toDateKey } from '../composables/usePlanTimeline'
@@ -470,7 +470,9 @@ const methodFields = computed(() => {
   const base = currentMethod.value?.fields ?? []
   // 날짜로 정하면 공모전의 '제출 마감일 (선택)'은 마감일과 같은 값이라 칸을 숨긴다(시안 '내가 정한 것', 2026-11-25)
   const shown = dateMode.value ? base.filter((f) => f.key !== 'deadline') : base
-  return takesExamDate(draftProject) ? [...shown, { ...QUALIFICATION_EXTRA, placeholder: '' }] : shown
+  // 과정에 딸려 놓이는 걸음(국가시험 준비 등)은 시험일 칸을 숨긴다(2026-12-09 정20-C — 속도 화면과 같게). 넣어 둔 값은 지우지 않는다
+  const hidden = examDateHidden({ id: editingProjectId.value ?? draftProject.id ?? '' }, draftPlan.projects)
+  return takesExamDate(draftProject) && !hidden ? [...shown, { ...QUALIFICATION_EXTRA, placeholder: '' }] : shown
 })
 function pickMethod(m: ProjectMethod) {
   // 방식을 바꾸면 방식별 칸은 비우되 시험일은 남긴다(2026-11-22)

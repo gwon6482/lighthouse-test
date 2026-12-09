@@ -42,11 +42,12 @@
 
       <!-- 큰 시험·과정이 든 계획(2026-11-17, 시안 화면 4) — 비슷한 사람들이 실제로 걸린 기간을 일정을 정하는 곳에서 함께 보여 준다.
            시험 날짜를 넣은 계획에서는 합격자 수치를 날짜 묶음 바로 아래에 두지 않고 카드 아래로 옮긴다(데이터 평가 11-22) -->
-      <div v-if="hasExam || periodWeeksTotal" class="cd-pace__facts">
+      <div v-if="hasExam || periodWeeksTotal || overPace" class="cd-pace__facts">
         <p v-if="examHead && !statBelow" class="cd-pace__stat">{{ examHead }}</p>
         <p v-if="hasExam" class="cd-pace__fact">날짜는 계획을 마치는 때예요. 합격하는 날이 아니에요.</p>
         <p v-if="firstPass" class="cd-pace__fact">{{ firstPass }}</p>
         <p v-if="periodWeeksTotal" class="cd-pace__fact">과정 {{ formatWeeks(periodWeeksTotal) }}{{ josaEun(formatWeeks(periodWeeksTotal)) }} 속도와 상관없이 그대로예요.</p>
+        <p v-if="overPace" class="cd-pace__fact">{{ overPace }}</p>
         <p v-if="ageRuleOn" class="cd-pace__fact">공무원 공채는 시험을 보는 해에 18세가 되면 응시할 수 있어요(교정·보호직은 20세). 그 해 시험에 맞춰 시험 공부 날짜를 잡았어요.</p>
       </div>
 
@@ -178,8 +179,9 @@ import { projectWeeks, toDateKey, type ScheduleOptions } from '../composables/us
 import { budgetHours, stripLoad, withRoutineLoad } from '../lib/routine'
 import { PACES, DEFAULT_PACE_HOURS, ALLIN_DAILY, allinWeeklyHours, examAgeDelayed, examAgeOptions, paceFromSituation, paceOfHours, buildTimeline, pacedProjects, monthLabelOfWeek, monthsLabel } from '../composables/usePlanPace'
 import { examPaceSummary, firstPassLine, isExam } from '../lib/examPace'
-import { doneChoicesOf, examDateOf, examDateWarnings, hoursLabel, mdLabel, skipDonePhases, takesExamDate, weekEndYm, syncApplyItem, type ExamSlot } from '../lib/examDate'
+import { doneChoicesOf, examDateHidden, examDateOf, examDateWarnings, hoursLabel, mdLabel, skipDonePhases, takesExamDate, weekEndYm, syncApplyItem, type ExamSlot } from '../lib/examDate'
 import { COPY } from '../lib/examDateRules'
+import { overPaceLine } from '../lib/firstWeeks'
 import { schedulePreview } from '../composables/usePlanPace'
 import { useCareerProfile } from '../composables/useCareerProfile'
 import { useAuthStore } from '@/shared/stores/auth'
@@ -239,7 +241,8 @@ const ageRuleOn = computed(() => examAgeDelayed(draftPlan.projects, hoursOf(sele
 
 // 카드마다 그 속도로 배치했을 때의 완성 시기 — 순서를 바꾸면 함께 바뀐다. 큰 시험은 그 속도로 기간을 다시 잡는다(schedulePreview 안에서)
 // 시험일이 있으면 그 걸음을 시험 주에 맞춰 놓고(lib/examDate.ts), 가장 빠듯한 시험 하나로 카드의 판정 줄을 정한다
-const examCtx = computed(() => ({ startDate: startKey.value, reviewDay: draftPlan.reviewDay, late: new Set(draftPlan.examLate ?? []) }))
+// newPlan — 새 계획이면 과정에 딸린 걸음의 시험 날짜를 쓰지 않는다(2026-12-09 ◇M). 고치는 계획은 그 날짜에 맞춰 살고 있어 그대로
+const examCtx = computed(() => ({ startDate: startKey.value, reviewDay: draftPlan.reviewDay, late: new Set(draftPlan.examLate ?? []), newPlan: !editing.value }))
 const options = computed(() => PACES.map((p) => {
   const hours = hoursOf(p.key)
   // 루틴 시간도 속도 예산에(2026-11-21 루틴 리뉴얼 정할 것 5) — 고칠 때 이미 루틴이 있으면 센다(새 계획은 루틴 단계가 뒤라 0)
@@ -255,7 +258,8 @@ const options = computed(() => PACES.map((p) => {
 }))
 
 // ── 시험 날짜(2026-11-22 시험일 역산) ──
-const examTargets = computed(() => draftPlan.projects.filter(takesExamDate))
+// 과정에 딸려 놓이는 걸음(국가시험 준비·BLS 등)에는 칸을 두지 않는다(2026-12-09 정20-C — 날짜를 넣으면 순서가 뒤집혔다)
+const examTargets = computed(() => draftPlan.projects.filter((p) => takesExamDate(p) && !examDateHidden(p, draftPlan.projects)))
 const examLinks = computed(() => examLinksOf(examTargets.value.map((p) => p.officialLinks)))
 const worstOf = (xs: ExamSlot[]) => xs.reduce<ExamSlot | null>((w, x) => (!w || x.spare < w.spare ? x : w), null)
 const dotDate = (d: string) => { const [y, m, dd] = d.split('-'); return `${y}. ${Number(m)}. ${Number(dd)}.` }
@@ -391,6 +395,8 @@ function confirmSheet() {
 
 // 큰 시험의 합격자 수치(첫 시험) · 속도와 상관없는 과정 기간
 const examHead = computed(() => draftPlan.projects.find((p) => p.examStat)?.examStat?.headline ?? '')
+// 고른 속도보다 주당 시간이 큰 걸음(2026-12-09 정20-F) — 혼자 있는 주에는 예산을 보지 않아 그대로 놓인다
+const overPace = computed(() => overPaceLine(draftPlan.projects, hoursOf(selectedKey.value)))
 const periodWeeksTotal = computed(() => draftPlan.projects
   .filter((p) => (p.period || p.course) && !p.during)
   .reduce((n, p) => n + projectWeeks(p), 0))

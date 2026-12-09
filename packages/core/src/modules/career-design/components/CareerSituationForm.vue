@@ -14,6 +14,8 @@
           @click="setSchool(o.value)"
         >{{ o.label }}</button>
       </div>
+      <!-- 가입 답으로 미리 채운 학교(2026-12-09 정20-D · 법률 F1) — 어디서 온 값인지 밝힌다. 다른 학교를 고르면 사라진다 -->
+      <p v-if="prefilledSchool && modelValue.school === prefilledSchool" class="csf-filled">가입 때 고른 답으로 채웠어요</p>
       <template v-if="modelValue.school === 'college'">
         <p class="csf-q csf-q--sm">학년</p>
         <div class="csf-chips" role="group" aria-label="학년">
@@ -103,6 +105,7 @@ const props = defineProps<{
   prep?: JobPreparation | null      // 목표 직업의 예시 계획 — 학과 질문·'이미 해 둔 것' 목록
   jobCode?: string                  // 목표 직업(관련 학과 답을 이 직업에 저장한다)
   jobTitle?: string
+  prefilledSchool?: CareerSchool    // 가입 때 고른 '지금 상황'으로 채운 학교
   mode: 'step' | 'edit'
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: CareerProfile): void }>()
@@ -112,8 +115,8 @@ const patch = (p: Partial<CareerProfile>) => emit('update:modelValue', { ...prop
 // 학교를 바꾸면 그 단계에 없는 칸을 비운다(고등학생에게 학년·학과는 없다)
 function setSchool(school: CareerSchool) {
   const next: CareerProfile = { ...props.modelValue, school }
+  // 학년은 미리 채우지 않는다(2026-12-09 정20-D — 예전엔 대학생을 고르면 1학년이 저절로 들어갔다)
   if (school !== 'college') delete next.year
-  else if (!next.year) next.year = 1
   if (!atCollege(school)) delete next.major
   emit('update:modelValue', next)
 }
@@ -159,6 +162,7 @@ const recordsOpen = ref(props.mode === 'edit' || props.modelValue.records.length
   &--sm { font-size: 12.5px; color: #666; }
 }
 .csf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.csf-filled { margin-top: -4px; font-size: 11.5px; color: #767676; }
 .csf-chip {
   padding: 7px 12px; border: 1.5px solid #E6E8EC; border-radius: 999px; background: #fff;
   font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; color: #666; cursor: pointer;

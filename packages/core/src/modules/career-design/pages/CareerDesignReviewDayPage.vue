@@ -90,7 +90,7 @@ function reanchorExams() {
   if (!shifted) return
   const L = withRoutineLoad(draftPlan.projects, draftPlan.routines)
   const opts = examAgeOptions(start, auth.user?.age, day)
-  draftTimeline.value = stripLoad(buildTimeline(L.projects, budgetHours(draftPlan.weeklyHours, L.freeMin), opts, { startDate: start, reviewDay: day, late: new Set(draftPlan.examLate ?? []) }), draftPlan.projects)
+  draftTimeline.value = stripLoad(buildTimeline(L.projects, budgetHours(draftPlan.weeklyHours, L.freeMin), opts, { startDate: start, reviewDay: day, late: new Set(draftPlan.examLate ?? []), newPlan: true }), draftPlan.projects)
 }
 
 // 첫 리뷰일 — 1주차는 시작일(아직 없으면 오늘)부터 첫 리뷰일 전날까지 7~13일(2026-11-04)

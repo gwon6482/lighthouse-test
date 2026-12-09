@@ -11,7 +11,7 @@
       <p v-if="loading" class="mcs__note">불러오는 중이에요…</p>
       <template v-else>
         <p class="mcs__note">적어 두면 진로계획을 세울 때 내 상황에 맞춘 플랜을 보여 드려요. 지금 진행 중인 계획은 바뀌지 않아요.</p>
-        <CareerSituationForm v-model="draft" :prep="prep" :job-code="jobCode" :job-title="jobTitle" mode="edit" />
+        <CareerSituationForm v-model="draft" :prep="prep" :job-code="jobCode" :job-title="jobTitle" :prefilled-school="prefilledSchool" mode="edit" />
         <p v-if="message" :class="['mcs__msg', { 'mcs__msg--error': failed }]">{{ message }}</p>
 
         <div v-if="saved" class="mcs__danger">
@@ -35,12 +35,12 @@ import { useRouter } from 'vue-router'
 import AppIcon from '@/shared/components/AppIcon.vue'
 import CareerSituationForm from '../components/CareerSituationForm.vue'
 import { loadLibraryPlan } from '../composables/useHelperExamples'
-import { cloneProfile, emptyProfile, schoolFromOnboarding, useCareerProfile } from '../composables/useCareerProfile'
+import { emptyProfile, initialDraft, useCareerProfile } from '../composables/useCareerProfile'
 import { fetchTargetCareer } from '@/modules/encyclopedia/encyclopedia.api'
 import { useAuthStore } from '@/shared/stores/auth'
 import { safeBack } from '@/shared/utils/navigation'
 import type { JobPreparation } from '@/modules/encyclopedia/types/encyclopedia'
-import type { CareerProfile } from '../types/career-design'
+import type { CareerProfile, CareerSchool } from '../types/career-design'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -53,6 +53,7 @@ const failed = ref(false)
 const confirmDelete = ref(false)
 const saved = ref(false)          // 서버에 적어 둔 것이 있는가(지우기 단추)
 const draft = ref<CareerProfile>(emptyProfile())
+const prefilledSchool = ref<CareerSchool | undefined>()   // 가입 답으로 채운 학교 — 칩 아래 '가입 때 고른 답으로 채웠어요'
 // 지금 목표 직업 — 학과 질문과 '이미 해 둔 것' 목록을 그 직업의 예시 계획에서 뽑는다(목표가 없으면 그 칸 없이)
 const prep = ref<JobPreparation | null>(null)
 const jobCode = ref('')
@@ -62,8 +63,10 @@ onMounted(async () => {
   if (!auth.isLoggedIn) { router.replace('/'); return }
   const [profile, target] = await Promise.all([load(true), fetchTargetCareer().then((r) => r.data.targetCareer).catch(() => null)])
   saved.value = !!profile
-  draft.value = profile ? cloneProfile(profile) : { ...emptyProfile(), school: schoolFromOnboarding(onboardingStatus.value) }
-  if (draft.value.school === 'college' && !draft.value.year) draft.value.year = 1
+  // 학년은 미리 채우지 않는다(2026-12-09 정20-D) — 가입 답으로 채운 학교는 칩 아래에 밝힌다
+  const init = initialDraft(profile, onboardingStatus.value)
+  draft.value = init.draft
+  prefilledSchool.value = init.prefilledSchool
   if (target?.refType === 'jobCode') {
     jobCode.value = target.ref
     jobTitle.value = target.title ?? ''

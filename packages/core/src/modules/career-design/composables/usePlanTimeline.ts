@@ -336,7 +336,9 @@ export function autoSchedule(projects: Project[], budgetHours: number, opts: Sch
   for (const p of projects) {
     const fixedAt = opts.fixed?.get(p.id)
     if (fixedAt != null) {                       // 고정 걸음 — 순서의 바닥만 맞춘다
-      if (owners.has(p.id)) continue             // 고정된 딸린 걸음(날짜) — 딸린 걸음은 원래 순서 바닥을 바꾸지 않는다(rescheduleCore 와 같게)
+      // 고정된 딸린 걸음(날짜) — 딸린 걸음은 원래 순서 바닥을 바꾸지 않는다(rescheduleCore 와 같게).
+      // 다만 과정 뒤 걸음은 그 걸음이 끝난 뒤에(불변식 I1, 2026-12-09 정20-B) — 문(gate)만 올린다
+      if (owners.has(p.id)) { gate = Math.max(gate, Math.max(0, fixedAt - 1) + projectWeeks(p)); continue }
       const s = Math.max(0, fixedAt - 1)
       floor = Math.max(floor, s)
       lastEnd = Math.max(lastEnd, s + projectWeeks(p))
@@ -357,6 +359,9 @@ export function autoSchedule(projects: Project[], budgetHours: number, opts: Sch
       placedIds.add(p.id)
       endAt.set(p.id, s + w)
       cursor.set(owner.id, s + w)
+      // 과정 뒤 걸음은 딸린 걸음이 모두 끝난 뒤에(불변식 I1, 2026-12-09 정20-B). 딸린 걸음이 과정 안에 들어가면(보통) 과정 끝과 같아 바뀌는 것이 없다.
+      // '아직 안 했어요'로 되돌려 과정보다 길어지면 딸린 걸음이 과정 뒤로 넘치는데, 예전엔 채용 준비·면접이 그보다 먼저 놓였다
+      gate = Math.max(gate, s + w)
       continue
     }
     // 나란히 짝 — 아직 안 놓인 짝이 있으면 둘을 한 덩어리로 놓는다

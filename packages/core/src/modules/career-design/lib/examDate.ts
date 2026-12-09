@@ -12,7 +12,7 @@
 //   · 시험일이 없으면 아무것도 바뀌지 않는다
 import type { Project, ProjectCategory, WeekCurriculum } from '../types/career-design'
 import type { ProjectMethod } from '../composables/projectMethods'
-import { autoSchedule, parseDateKey, projectWeeks, projectHoursPerWeek, toDateKey, weekDateRange, weekOfDate, type ScheduleOptions, type WeekStart } from '../composables/usePlanTimeline'
+import { autoSchedule, duringOwners, parseDateKey, projectWeeks, projectHoursPerWeek, toDateKey, weekDateRange, weekOfDate, type ScheduleOptions, type WeekStart } from '../composables/usePlanTimeline'
 import { curriculumPhases, examMates, expandPhases, isExam, scalePhases } from './examPace'
 import { AHEAD_WEEKS, DONE_CHOICES, GRADE_ANNOUNCE_DAYS, GRADE_BEFORE_RULES, TIGHT_RATIO, WAIT_WEEK_TITLE } from './examDateRules'
 
@@ -26,6 +26,22 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
  */
 export function takesExamDate(p: { category?: ProjectCategory; method?: ProjectMethod | null }): boolean {
   return p.category === 'qualification' && !!p.method && p.method !== 'required_course' && p.method !== 'etc'
+}
+
+/**
+ * 과정에 딸려 놓이는 걸음인가(2026-12-09 정20-C) — 그러면 시험 날짜 칸을 숨긴다(속도 화면·프로젝트 작성 두 곳).
+ * 딸린 걸음은 과정 끝에 맞춰 놓이는데, 날짜를 넣으면 그 걸음만 당겨지고 다른 딸린 걸음이 뒤로 밀려 순서가 뒤집혔다(경고도 없었다).
+ * `during` 표시만 보지 않는다 — 과정이 계획에서 빠진 사람(졸업자)은 같은 걸음이 보통 걸음으로 놓이므로 칸을 그대로 쓴다.
+ * 1월 베타 전에 다시 연다(날짜를 '끝에 붙이기'의 끝점으로 — 정12)
+ */
+export function examDateHidden(p: Pick<Project, 'id'>, projects: Project[]): boolean {
+  return duringOwners(projects).has(p.id)
+}
+/** 새 계획을 놓을 때 쓰는 사본 — 과정에 딸린 걸음의 시험 날짜를 뺀다(◇M: 화면을 숨기기 전에 넣어 둔 날짜가 순서를 뒤집지 않게).
+ *  이미 진행 중인 계획의 다시 배치에는 쓰지 않는다(그 날짜에 맞춰 살고 있는 계획을 흔들지 않는다) */
+export function withoutRiderExamDates(projects: Project[]): Project[] {
+  const owners = duringOwners(projects)
+  return projects.map((p) => (owners.has(p.id) && examDateOf(p) ? { ...p, methodDetail: { ...(p.methodDetail ?? {}), deadline: '' } } : p))
 }
 
 /** 걸음의 시험일('YYYY-MM-DD') — 칸을 받는 걸음이고 날짜 꼴일 때만. 아니면 '' (기타에 예전에 넣은 값은 지우지 않고 쓰지도 않는다) */
@@ -154,15 +170,17 @@ export function resolveExamAnchors(projects: Project[], forward: Map<string, num
  * 짝 뒤 걸음은 시험일이 없어도 늘 앞 걸음 뒤에(정할 것 6 — 예전엔 주 16시간 이상에서 필기·실기가 같은 주에 시작했다)
  */
 // extra.pinned(2026-11-25) — 날짜로 정한 걸음의 고정 자리(lib/projectDates.datedFixed). 닻 없이 놓을 때부터 깔고, 시험일 닻과 합친다
-export function scheduleWithExams(projects: Project[], budgetHours: number, ctx?: Partial<ExamCtx>, extra: Pick<AnchorOptions, 'late'> & { pinned?: Map<string, number> } = {}): { week: number; project: Project }[] {
+// extra.ignoreRiderDates(2026-12-09 ◇M) — 새 계획이면 과정에 딸린 걸음의 시험 날짜를 닻으로 쓰지 않는다(withoutRiderExamDates)
+export function scheduleWithExams(projects: Project[], budgetHours: number, ctx?: Partial<ExamCtx>, extra: Pick<AnchorOptions, 'late'> & { pinned?: Map<string, number>; ignoreRiderDates?: boolean } = {}): { week: number; project: Project }[] {
   const after = examPairs(projects)
   const pinned = extra.pinned?.size ? extra.pinned : undefined
   const base: ScheduleOptions = { ...(ctx?.minStart ? { minStart: ctx.minStart } : {}), ...(after.size ? { after } : {}) }
   const forward = autoSchedule(projects, budgetHours, pinned ? { ...base, fixed: pinned } : base)
   if (!ctx?.startDate) return forward
   const full: ExamCtx = { startDate: ctx.startDate, reviewDay: ctx.reviewDay, minStart: ctx.minStart }
-  if (!hasExamDates(projects, full)) return forward
-  const anchors = resolveExamAnchors(projects, startsOf(forward), full, extra)
+  const dated = extra.ignoreRiderDates ? withoutRiderExamDates(projects) : projects
+  if (!hasExamDates(dated, full)) return forward
+  const anchors = resolveExamAnchors(dated, startsOf(forward), full, extra)
   if (!anchors.size) return forward
   const fixed = new Map(anchors)
   for (const [k, v] of pinned ?? []) fixed.set(k, v)      // 날짜 걸음이 먼저(시험일 칸이 있는 걸음은 날짜를 못 가져 겹치지 않는다)

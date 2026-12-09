@@ -6,7 +6,7 @@
 import type { CareerSchool, Project, TimelineSlot } from '../types/career-design'
 import { formatWeeks } from '@/modules/encyclopedia/lib/preparation'
 import { autoSchedule, countsInBudget, duringOwners, hitsBlocked, isGatePeriod, parseDateKey, projectEndWeek, projectWeeks, projectHoursPerWeek, weekDateRange, weekOfDate, type ScheduleOptions, type WeekStart } from './usePlanTimeline'
-import { examPairs, examReport, hasExamDates, resolveExamAnchors, scheduleWithExams, startsOf, type ExamCtx, type ExamSlot } from '../lib/examDate'
+import { examPairs, examReport, hasExamDates, resolveExamAnchors, scheduleWithExams, startsOf, withoutRiderExamDates, type ExamCtx, type ExamSlot } from '../lib/examDate'
 import { datedFixed } from '../lib/projectDates'
 import { EXAM_DAYS, applyExamPace, ceilWeeks, curriculumPhases, examDurationAt, examMates, examMinAge, expandPhases, isExam, resizeExam, scalePhases } from '../lib/examPace'
 
@@ -55,12 +55,13 @@ export const pacedProjects = (projects: Project[], hours: number): Project[] => 
  * 자동 배치 결과를 타임라인 슬롯으로 — projects 는 pacedProjects 를 거친 것이어야 한다(슬롯이 그 복사본을 든다).
  * exam(계획 시작일·시작 요일)을 넘기면 시험일이 있는 걸음을 그날에 맞춘다(lib/examDate.ts — 2026-11-22)
  */
-export type ExamPlaceCtx = Omit<ExamCtx, 'minStart'> & { late?: Set<string> }
+// newPlan(2026-12-09 ◇M) — 새 계획을 놓는 것이면 과정에 딸린 걸음의 시험 날짜를 쓰지 않는다. 고치는 계획(editing)에는 넘기지 않는다
+export type ExamPlaceCtx = Omit<ExamCtx, 'minStart'> & { late?: Set<string>; newPlan?: boolean }
 // 날짜로 정한 걸음(2026-11-25, lib/projectDates.ts)도 exam(계획 시작일·시작 요일)으로 그 날짜에 고정한다
 const pinnedOf = (projects: Project[], exam?: ExamPlaceCtx) => (exam?.startDate ? datedFixed(projects, { startDate: exam.startDate, reviewDay: exam.reviewDay }) : undefined)
 export function buildTimeline(projects: Project[], hours: number, opts?: ScheduleOptions, exam?: ExamPlaceCtx): TimelineSlot[] {
   const slots: TimelineSlot[] = []
-  for (const { week, project } of scheduleWithExams(projects, hours, { ...exam, minStart: opts?.minStart }, { late: exam?.late, pinned: pinnedOf(projects, exam) })) {
+  for (const { week, project } of scheduleWithExams(projects, hours, { ...exam, minStart: opts?.minStart }, { late: exam?.late, pinned: pinnedOf(projects, exam), ignoreRiderDates: exam?.newPlan })) {
     let slot = slots.find((s) => s.week === week)
     if (!slot) { slot = { week, projects: [] }; slots.push(slot) }
     slot.projects.push(project)
@@ -79,11 +80,11 @@ export function scheduleEndWeek(projects: Project[], hours: number, opts?: Sched
  */
 export function schedulePreview(projects: Project[], hours: number, opts?: ScheduleOptions, exam?: ExamPlaceCtx, budget = hours): { endWeek: number; exams: ExamSlot[]; projects: Project[]; starts: Map<string, number> } {
   const paced = pacedProjects(projects, hours)
-  const placed = scheduleWithExams(paced, budget, { ...exam, minStart: opts?.minStart }, { late: exam?.late, pinned: pinnedOf(paced, exam) })
+  const placed = scheduleWithExams(paced, budget, { ...exam, minStart: opts?.minStart }, { late: exam?.late, pinned: pinnedOf(paced, exam), ignoreRiderDates: exam?.newPlan })
   const starts = startsOf(placed)
   return {
     endWeek: placed.reduce((m, { week, project }) => Math.max(m, projectEndWeek(week, project)), 0),
-    exams: exam?.startDate ? examReport(paced, starts, exam) : [],
+    exams: exam?.startDate ? examReport(exam.newPlan ? withoutRiderExamDates(paced) : paced, starts, exam) : [],
     projects: paced,
     starts,
   }
@@ -184,6 +185,32 @@ function rescheduleCore(
   const kept = list.filter((p) => started(p))
   const notStarted = list.filter((p) => !started(p))
   const riders = notStarted.filter((p) => owners.has(p.id))          // 과정에 딸린 것 — 아래에서 과정을 따라 놓는다
+  // 과정에 딸린 프로젝트: 과정이 옮겨진 만큼 함께 옮긴다. 자리가 없던 것은 과정 끝에 맞춘다
+  // 날짜로 정한 딸린 걸음(독립 검토 ②) — 과정을 따라가지 않고 그 날짜에(autoSchedule 이 고정 걸음을 먼저 까는 것과 같게)
+  const newStarts = new Map<string, number>()   // 과정 id → 새 시작 주(놓은 뒤 채운다)
+  const newStartOf = (id: string) => newStarts.get(id)
+  const riderStart = (p: Project, ownerStart: (id: string) => number | undefined): number => {
+    const f = opts.fixed?.get(p.id)
+    if (f != null) return Math.max(fromWeek, f)
+    const o = owners.get(p.id)!
+    const oOld = startOf.get(o.id)
+    const oNew = ownerStart(o.id) ?? oOld
+    const old = startOf.get(p.id)
+    let s = fromWeek
+    if (old != null && oOld != null && oNew != null) s = old + (oNew - oOld)
+    else if (oNew != null) s = projectEndWeek(oNew, o) - projectWeeks(p) + 1
+    return Math.max(fromWeek, s)
+  }
+  /** 과정 c(새 시작 주 cs)에 딸린 걸음이 끝나는 주 — 시작한 것은 지금 자리, 아직이면 과정을 따라 옮긴 자리 */
+  const riderEnd = (c: Project, cs: number): number => {
+    let end = 0
+    for (const p of list) {
+      if (owners.get(p.id)?.id !== c.id) continue
+      const s = started(p) ? startOf.get(p.id)! : riderStart(p, (id) => (id === c.id ? cs : newStarts.get(id)))
+      end = Math.max(end, projectEndWeek(s, p))
+    }
+    return end
+  }
   const toPlace = notStarted
     .filter((p) => !owners.has(p.id))
     .sort((a, b) => (startOf.get(a.id) ?? Infinity) - (startOf.get(b.id) ?? Infinity))
@@ -201,6 +228,7 @@ function rescheduleCore(
     if (owners.has(p.id)) continue
     lastEnd = Math.max(lastEnd, end - fromWeek + 1)   // 가벼운 과정도(autoSchedule 과 같은 규칙)
     if (isGatePeriod(p)) gate = Math.max(gate, end - fromWeek + 1)
+    if (p.course) gate = Math.max(gate, riderEnd(p, s) - fromWeek + 1)
   }
   // autoSchedule 와 같은 규칙(순서 유지·예산 안 넘는 가장 이른 주·무거운 과정은 문·나란히 짝은 함께) + 미리 깔린 부하
   const load = [...preload]
@@ -226,6 +254,7 @@ function rescheduleCore(
       floor = Math.max(floor, s)
       lastEnd = Math.max(lastEnd, s + projectWeeks(p))
       if (isGatePeriod(p)) gate = Math.max(gate, s + projectWeeks(p))
+      if (p.course) { newStarts.set(p.id, fromWeek + s); gate = Math.max(gate, riderEnd(p, fromWeek + s) - fromWeek + 1) }
       continue
     }
     if (placedIds.has(p.id)) continue
@@ -252,6 +281,7 @@ function rescheduleCore(
     }
     for (let k = 0; k < w; k++) load[s + k] = (load[s + k] ?? 0) + h
     placed.push({ week: fromWeek + s, project: p }); placedIds.add(p.id)
+    if (p.course) newStarts.set(p.id, fromWeek + s)
     endAt.set(p.id, s + w)
     if (pair) {
       for (let k = 0; k < mw; k++) load[s + k] = (load[s + k] ?? 0) + mh
@@ -261,22 +291,10 @@ function rescheduleCore(
     floor = s
     lastEnd = Math.max(lastEnd, s + span)          // 가벼운 과정도 — 뒤의 무거운 과정이 그 끝을 기다린다
     if (isGate) gate = Math.max(gate, s + w)
+    // 과정 뒤 걸음은 그 과정에 딸린 걸음이 모두 끝난 뒤에(불변식 I1, 2026-12-09 정20-B) — 딸린 걸음은 아래에서 과정을 따라 놓는다
+    if (p.course) gate = Math.max(gate, riderEnd(p, fromWeek + s) - fromWeek + 1)
   }
-  // 과정에 딸린 프로젝트: 과정이 옮겨진 만큼 함께 옮긴다. 자리가 없던 것은 과정 끝에 맞춘다
-  const newStart = new Map(placed.map(({ week, project }) => [project.id, week]))
-  for (const p of riders) {
-    // 날짜로 정한 딸린 걸음(독립 검토 ②) — 과정을 따라가지 않고 그 날짜에(autoSchedule 이 고정 걸음을 먼저 까는 것과 같게)
-    const f = opts.fixed?.get(p.id)
-    if (f != null) { placed.push({ week: Math.max(fromWeek, f), project: p }); continue }
-    const o = owners.get(p.id)!
-    const oOld = startOf.get(o.id)
-    const oNew = newStart.get(o.id) ?? oOld
-    const old = startOf.get(p.id)
-    let s = fromWeek
-    if (old != null && oOld != null && oNew != null) s = old + (oNew - oOld)
-    else if (oNew != null) s = projectEndWeek(oNew, o) - projectWeeks(p) + 1
-    placed.push({ week: Math.max(fromWeek, s), project: p })
-  }
+  for (const p of riders) placed.push({ week: riderStart(p, newStartOf), project: p })
   const slots: TimelineSlot[] = []
   const put = (week: number, p: Project) => { let sl = slots.find((x) => x.week === week); if (!sl) { sl = { week, projects: [] }; slots.push(sl) } sl.projects.push(p) }
   for (const p of kept) put(startOf.get(p.id)!, p)

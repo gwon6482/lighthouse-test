@@ -30,7 +30,7 @@ export function useDatedAlign() {
     if (rebuild && !draftPlan.timelineManual && draftPlan.weeklyHours) {
       const L = withRoutineLoad(draftPlan.projects, draftPlan.routines)
       const opts = examAgeOptions(c.startDate, auth.user?.age, draftPlan.reviewDay)
-      draftTimeline.value = stripLoad(buildTimeline(L.projects, budgetHours(draftPlan.weeklyHours, L.freeMin), opts, { ...c, late: new Set(draftPlan.examLate ?? []) }), draftPlan.projects)
+      draftTimeline.value = stripLoad(buildTimeline(L.projects, budgetHours(draftPlan.weeklyHours, L.freeMin), opts, { ...c, late: new Set(draftPlan.examLate ?? []), newPlan: !draftPlan.editing }), draftPlan.projects)
     } else {
       draftTimeline.value = r.timeline
     }

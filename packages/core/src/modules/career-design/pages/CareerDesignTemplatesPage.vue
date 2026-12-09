@@ -106,15 +106,18 @@
           <!-- 내 상황이라 뺀 것·줄인 것 — 이유와 함께(2026-11-16) -->
           <div v-if="t.changes?.length" class="cd-tpl__changed">
             <p class="cd-tpl__changed-title">내 상황이라 바뀐 것</p>
-            <p v-for="(c, ci) in groupChanges(t)" :key="ci" class="cd-tpl__changed-row">
-              <i>{{ c.kind === 'cut' ? '뺌' : '줄임' }}</i>
-              <span>{{ c.label }}<small>{{ c.reason }}</small></span>
-            </p>
+            <div v-for="(c, ci) in groupChanges(t)" :key="ci" class="cd-tpl__changed-row">
+              <i>{{ KIND_WORD[c.kind] }}</i>
+              <span>
+                {{ c.label }}<small>{{ c.reason }}<template v-if="c.yearAssumed"> · <button type="button" class="cd-tpl__changed-link" @click="router.push('/career-design/situation')">학년 적기 ›</button></template></small>
+                <!-- 넘쳐서 뺀 과정 중 걸음 — '아직 안 했어요'로 되돌린다(여럿 고르니 네모 체크, 화면 안에서만 기억 — 2026-12-09 정20-B) -->
+                <label v-for="r in c.restorable" :key="r.ref" class="cd-tpl__undo">
+                  <input type="checkbox" :checked="r.restored" @change="toggleRestore(r.ref)" />
+                  <span>{{ r.name }} — 아직 안 했어요</span>
+                </label>
+              </span>
+            </div>
           </div>
-          <!-- 과정이 든 플랜 — 다니면서 하는 프로젝트를 어떻게 놓는지(기간은 위 줄의 '과정' 칸과 겹쳐 지웠다, 2026-11-17 시안 화면 2) -->
-          <p v-if="t.projects.some((p) => p.during)" class="cd-tpl__course">
-            다니면서 하는 프로젝트는 과정이 끝나는 때에 맞춰 겹쳐 놓아요.
-          </p>
           <!-- 해 나갈 순서대로 -->
           <ol class="cd-tpl__projects">
             <li v-for="(p, i) in t.projects" :key="p.id" class="cd-tpl__project">
@@ -175,6 +178,8 @@
             </ul>
           </div>
 
+          <!-- 시작하면 첫 4주 오늘 할 일(2026-12-09 정20-E) — 시작 버튼 바로 위. 속도 화면과 같은 배치 함수로 센다 -->
+          <FirstWeeksBox :projects="t.projects" :start-date="startKey" :hours="previewHours(t)" :age="auth.user?.age" />
           <button type="button" class="cd-tpl__start" @click="startFrom(t)">이 템플릿으로 시작하기</button>
         </div>
       </article>
@@ -221,6 +226,10 @@ import type { CareerProfile, ProjectCategory } from '../types/career-design'
 import type { JobPreparation } from '@/modules/encyclopedia/types/encyclopedia'
 import { methodLine, methodIcon } from '../composables/projectMethods'
 import JobGateGuide from '@/shared/components/JobGateGuide.vue'
+import FirstWeeksBox from '../components/FirstWeeksBox.vue'
+import { useAuthStore } from '@/shared/stores/auth'
+import { DEFAULT_PACE_HOURS, PACES, paceFromSituation } from '../composables/usePlanPace'
+import { isExam } from '../lib/examPace'
 import AppIcon from '@/shared/components/AppIcon.vue'
 
 const router = useRouter()
@@ -334,8 +343,17 @@ const templates = computed(() => (prep.value ? buildPlanTemplates(prep.value, tr
 // 내 진로상황 플랜(2026-11-16) — 적어 둔 내 진로상황이 있으면 맨 위에 하나, 나머지(처음부터 전부)는 펼쳐야 보인다.
 // 내 진로상황 단계에서 '건너뛰기'로 왔으면(?situation=skip) 지금처럼 비전공·전공 플랜만
 const situationOn = computed(() => route.query.situation !== 'skip' && hasAnything(careerProfile.value))
+// 남은 학년은 학사 일정으로(2026-12-09 정20-A) — 오늘은 getToday() · '아직 안 했어요'로 되돌린 걸음은 화면 안에서만 기억한다(정20-B)
+const restored = ref<Set<string>>(new Set())
+function toggleRestore(ref: string) {
+  const next = new Set(restored.value)
+  if (next.has(ref)) next.delete(ref)
+  else next.add(ref)
+  restored.value = next
+}
+watch([track, () => prep.value?.jobCode], () => { restored.value = new Set() })
 const mine = computed(() => (situationOn.value && prep.value && careerProfile.value
-  ? buildSituationTemplate(prep.value, track.value, { ...careerProfile.value, has: has.value })
+  ? buildSituationTemplate(prep.value, track.value, { ...careerProfile.value, has: has.value }, { today: getToday(), restored: restored.value })
   : null))
 const showAll = ref(false)
 const shownTemplates = computed(() => (mine.value ? [mine.value, ...(showAll.value ? templates.value : [])] : templates.value))
@@ -346,15 +364,32 @@ const situationLine = computed(() => {
     .filter(Boolean).join(' · ') || '적어 둔 내용'
 })
 // 같은 이유로 뺀 것은 한 줄로 — "수능 개념 다지기 외 3개 · 관련 학과에 다니고 있어요"
-function groupChanges(t: PlanTemplate): { kind: 'cut' | 'shorten'; label: string; reason: string }[] {
-  const out: { kind: 'cut' | 'shorten'; label: string; reason: string; names: string[] }[] = []
+// 넘쳐서 뺀 과정 중 걸음(정20-B)은 걸음마다 '아직 안 했어요' 체크가 붙는다 — 되돌린 걸음도 체크된 채 이 줄에 남는다
+const KIND_WORD = { cut: '뺌', shorten: '줄임', count: '셈' } as const
+interface ChangeGroup { kind: 'cut' | 'shorten' | 'count'; label: string; reason: string; yearAssumed: boolean; restorable: { ref: string; name: string; restored: boolean }[] }
+function groupChanges(t: PlanTemplate): ChangeGroup[] {
+  const out: (ChangeGroup & { names: string[] })[] = []
   for (const c of t.changes ?? []) {
-    if (c.kind === 'shorten') { out.push({ kind: 'shorten', label: `${c.name} → 남은 ${formatWeeks(c.toWeeks ?? 0)}`, reason: c.reason, names: [] }); continue }
+    if (c.kind !== 'cut') {
+      const label = c.kind === 'count' ? c.name : `${c.name} → ${c.toLabel ?? `남은 ${formatWeeks(c.toWeeks ?? 0)}`}`
+      out.push({ kind: c.kind, label, reason: c.reason, yearAssumed: !!c.yearAssumed, restorable: [], names: [] })
+      continue
+    }
     const g = out.find((x) => x.kind === 'cut' && x.reason === c.reason)
-    if (g) g.names.push(c.name)
-    else out.push({ kind: 'cut', label: '', reason: c.reason, names: [c.name] })
+    const r = c.restorable ? [{ ref: c.ref, name: c.name, restored: !!c.restored }] : []
+    if (g) { g.names.push(c.name); g.restorable.push(...r) }
+    else out.push({ kind: 'cut', label: '', reason: c.reason, yearAssumed: false, restorable: r, names: [c.name] })
   }
-  return out.map((g) => ({ kind: g.kind, reason: g.reason, label: g.kind === 'shorten' ? g.label : g.names.length > 2 ? `${g.names[0]} 외 ${g.names.length - 1}개` : g.names.join(' · ') }))
+  return out.map((g) => ({ ...g, label: g.kind !== 'cut' ? g.label : g.names.length > 2 ? `${g.names[0]} 외 ${g.names.length - 1}개` : g.names.join(' · ') }))
+}
+
+// 첫 4주 미리 보기의 속도 — 속도 화면이 미리 고를 속도와 같게(큰 시험이 든 계획은 내 진로상황에서, 없으면 '꾸준히')
+const auth = useAuthStore()
+const startKey = computed(() => toDateKey(getToday()))
+function previewHours(t: PlanTemplate): number {
+  if (!t.projects.some(isExam)) return DEFAULT_PACE_HOURS
+  const key = paceFromSituation(careerProfile.value?.school) ?? 'focus'
+  return PACES.find((p) => p.key === key)?.hours ?? DEFAULT_PACE_HOURS
 }
 // '약 4년' + '이' / '8주' + '가' — 받침에 맞춘다
 // 기간 줄(2026-11-17) — '스스로 준비 약 14개월 · 과정 약 4년'. 큰 시험이 있으면 스스로 준비를 두 끝으로('약 14개월 ~ 2년 10개월'):
@@ -497,6 +532,11 @@ function startFrom(t: PlanTemplate) {
     i { font-style: normal; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 5px; background: #fff; color: #8A5A00; align-self: start; margin-top: 1px; white-space: nowrap; }
     small { display: block; font-size: 11.5px; color: #9A7A2A; }
   }
+  &__changed-link { padding: 6px 2px; margin: -6px 0; border: 0; background: none; font: inherit; font-weight: 700; color: #1D6FD8; cursor: pointer; }
+  &__undo {
+    display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 2px; font-size: 12px; font-weight: 700; color: #5C4500; cursor: pointer;
+    input { width: 16px; height: 16px; margin: 0; accent-color: #8A5A00; flex: none; }
+  }
   &__divider { margin-top: 6px; padding: 0 4px; font-size: 13px; font-weight: 700; color: #888; }
   &__more {
     width: 100%; display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: #fff; border: 0; border-radius: 16px; text-align: left; cursor: pointer; font-family: inherit;
@@ -561,7 +601,6 @@ function startFrom(t: PlanTemplate) {
   &__project-name { font-size: 14px; font-weight: 600; color: #333; }
   &__project-meta { font-size: 11px; color: #999; }
   &__project-tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; background: #ECEEF1; color: #666; }
-  &__course { font-size: 12px; color: #666; line-height: 1.55; padding: 0 2px; word-break: keep-all; }
   // '이미 있어요' — 가지고 있는 면허·성적을 플랜에서 뺀다
   &__have {
     flex-shrink: 0;

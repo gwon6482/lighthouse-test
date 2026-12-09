@@ -3,7 +3,8 @@
 // 진로계획 라이브러리의 길(비전공자 기준으로 빈틈없이 짠 것)에서 내 상황에 필요 없는 걸음을 빼고, 남은 학교 과정을 줄인다.
 // 규칙(시안 https://claude.ai/artifact/RQWGF4cLM9nSZQsNWQ5oED 의 '답에 따라 계획이 바뀌는 규칙'):
 //   · 중·고등학생·고등학교 졸업      바뀌는 것 없음
-//   · 대학생 + 관련 학과             입시(수능·원서) 빼기 · 대학 과정을 남은 학년만큼(이번 학년 포함) · 전공 과목에서 배우는 걸음 빼기
+//   · 대학생 + 관련 학과             입시(수능·원서) 빼기 · 대학 과정을 졸업까지 남은 기간만큼(학사 일정 — 3월~이듬해 2월, 2026-12-09 정20-A)
+//                                    · 넘치는 과정 중 걸음은 끝에 붙여 앞에서 빼거나 줄이기(정20-B) · 전공 과목에서 배우는 걸음 빼기
 //   · 대학 졸업 + 관련 학과          위에 더해 대학 과정과, 그 과정 중에 학교에서 하는 걸음(실습·교직이수·교육봉사 등) 빼기
 //                                    — 시험·자격·지원 준비와 실무 연습은 남긴다(이미 붙었으면 '이미 해 둔 것'으로 뺀다)
 //   · 다른 학과                      바뀌는 것 없음(수능 걸음의 '편입·학사편입' 안내가 보인다)
@@ -196,7 +197,7 @@ export function trimFront(phases: PrepPhase[], dropWeeks: number): PrepPhase[] {
   return out
 }
 
-// 줄인 과정은 이름도 '(남은 N년)'으로 — "대학 과정 이수(4년)" → "대학 과정 이수(남은 3년)"
+// 줄인 과정은 이름도 '(남은 N년)'으로 — "대학 과정 이수(4년)" → "대학 과정 이수(남은 3년)"(대학원 석사의 '남은 1년'이 쓴다)
 function shortened(p: PrepProject, weeks: number): PrepProject {
   if (weeks >= p.weeks) return p
   const years = Math.max(1, Math.round(weeks / 52))
@@ -204,7 +205,57 @@ function shortened(p: PrepProject, weeks: number): PrepProject {
   return { ...p, name, weeks, phases: trimFront(p.phases, p.weeks - weeks) }
 }
 
-export interface SituationChange { kind: 'cut' | 'shorten'; ref: string; name: string; reason: string; fromWeeks?: number; toWeeks?: number }
+// ── 학사 일정으로 남은 학년(2026-12-09 정20-A, LHT-082) ──
+// 예전에는 '남은 해 × 52주'(이번 학년 포함)로 세어 12월의 3학년도 104주였다(졸업이 약 1년 늦게 잡혔다).
+// 이제는 오늘부터 졸업하는 해의 2월 말일까지(날 수 ÷ 7 반올림, 최소 1주). 학사 연도는 3월 1일에 시작한다 —
+// 오늘이 1~2월이면 지금 학사 연도는 지난해에 시작한 것이다. 졸업하는 해 = 지금 학사 연도 + 1 + (과정 연수 − 학년).
+// 학년이 과정 연수보다 크면 과정 연수로 본다(마지막 학년). 예전 계산(× 52주)과 과정 전체보다 길게 잡지 않는다(불변식 I4).
+const DAY_MS = 86_400_000
+const dayOnly = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+/** 졸업하는 해의 2월 말일 */
+export function graduationEnd(today: Date, totalYears: number, year: number): Date {
+  const acadStart = today.getMonth() >= 2 ? today.getFullYear() : today.getFullYear() - 1
+  const y = Math.min(Math.max(1, year), totalYears)
+  return new Date(acadStart + 1 + (totalYears - y), 2, 0)   // 3월 0일 = 2월 말일(윤년 포함)
+}
+/** 남은 과정 주 수(학사 일정) */
+export function remainingCourseWeeks(today: Date, courseWeeks: number, year: number): number {
+  const totalYears = Math.max(1, Math.round(courseWeeks / 52))
+  const y = Math.min(Math.max(1, year), totalYears)
+  const old = Math.max(1, totalYears - y + 1) * 52
+  const days = Math.round((graduationEnd(today, totalYears, y).getTime() - dayOnly(today).getTime()) / DAY_MS)
+  return Math.max(1, Math.min(old, courseWeeks, Math.round(days / 7)))
+}
+const untilLabel = (end: Date) => `${end.getFullYear()}년 ${end.getMonth() + 1}월까지`
+// 학사 일정으로 줄인 과정 — 이름은 '(○○○○년 2월까지)'(64주를 '남은 1년'으로 적으면 짧게 읽힌다 — 시안 2판 '내가 정한 것')
+function shortenedTo(p: PrepProject, weeks: number, end: Date): PrepProject {
+  if (weeks >= p.weeks) return p
+  const until = untilLabel(end)
+  const name = /\(\d+년\)$/.test(p.name) ? p.name.replace(/\(\d+년\)$/, `(${until})`) : `${p.name}(${until})`
+  return { ...p, name, weeks, phases: trimFront(p.phases, p.weeks - weeks) }
+}
+// 넘쳐서 남은 자리만큼 줄인 스스로 하는 걸음 — 앞부분을 뺀다(지나간 것을 앞에서 빼는 trimFront 와 같은 원리)
+function shortenedWeeks(p: PrepProject, weeks: number): PrepProject {
+  return { ...p, name: `${p.name}(남은 ${weeks}주)`, weeks, phases: trimFront(p.phases, p.weeks - weeks) }
+}
+
+/**
+ * 바뀐 것 한 줄. kind — cut 뺌 · shorten 줄임 · count 셈(줄이지는 않았지만 어떻게 셌는지 — 학년을 적지 않았을 때)
+ * toLabel: 바뀐 뒤 꼴('2028년 2월까지(64주)'). 없으면 화면이 '남은 ○주'로 적는다
+ * restorable: 넘쳐서 뺀 과정 중 걸음 — '아직 안 했어요'로 되돌릴 수 있다. restored 면 되돌려 계획에 다시 들어갔다
+ */
+export interface SituationChange {
+  kind: 'cut' | 'shorten' | 'count'
+  ref: string
+  name: string
+  reason: string
+  fromWeeks?: number
+  toWeeks?: number
+  toLabel?: string
+  yearAssumed?: boolean
+  restorable?: boolean
+  restored?: boolean
+}
 export interface SituationRow { item: PrepItem; project: PrepProject; during: boolean }
 export interface SituationResult {
   rows: SituationRow[]            // 할 걸음(순서대로). 줄인 과정은 project 가 줄인 사본이다
@@ -213,9 +264,60 @@ export interface SituationResult {
   weeks: number                   // 차례로 할 때의 주 수(과정 중 걸음은 겹쳐 세지 않는다)
   courseWeeks: number
 }
+/** today: 학사 일정의 오늘(부르는 쪽이 getToday()로 넘긴다) · restored: '아직 안 했어요'로 되돌린 걸음의 ref(화면 안에서만 기억한다) */
+export interface SituationOptions { today?: Date; restored?: ReadonlySet<string> }
+
+// 학교가 하는 걸음인가 — 규칙 5(졸업으로 빠진 과정 안의 걸음)와 같은 기준(학부)
+const schoolWorkOf = (p: PrepProject) => p.type === 'edu' || p.type === 'activity'
+
+/**
+ * 넘치는 과정 중 걸음(2026-12-09 정20-B) — 남은 과정 R주보다 딸린 걸음의 합 W가 길면 끝에 붙여 거꾸로 놓고 앞에서 뺀다.
+ *   1) W ≤ R 이면 그대로 2) 뒤 걸음부터 통째로 들어가면 남긴다
+ *   3) 처음으로 다 들어가지 않는 걸음 — 스스로 하는 걸음(학교 일·과정 종류가 아닌 것)이고 남은 자리가 1주 이상이면 그만큼으로 줄인다(앞부분을 뺀다).
+ *      학교가 하는 걸음이면 뺀다 4) 그보다 앞의 걸음은 모두 뺀다
+ *   뺀 걸음은 '아직 안 했어요'로 되돌릴 수 있다(restored) — 되돌리면 과정보다 길어질 수 있고, 순서는 배치가 지킨다(usePlanTimeline 불변식 I1)
+ */
+function fitRiders(rows: SituationRow[], courseIdx: number, R: number, yearWord: string, restored: ReadonlySet<string>, changes: SituationChange[]): SituationRow[] {
+  const riders: number[] = []
+  for (let i = courseIdx + 1; i < rows.length && !rows[i]!.project.course; i++) if (rows[i]!.during) riders.push(i)
+  const W = riders.reduce((n, i) => n + rows[i]!.project.weeks, 0)
+  if (W <= R) return rows
+  const drop = new Set<number>()
+  const swap = new Map<number, SituationRow>()
+  let left = R
+  let full = false
+  const cutReason = `${yearWord}이면 학교 과정에서 했을 걸음이에요`
+  const cutOne = (i: number) => {
+    const r = rows[i]!
+    if (restored.has(r.item.ref)) {
+      changes.push({ kind: 'cut', ref: r.item.ref, name: r.project.name, reason: cutReason, restorable: true, restored: true })
+      return
+    }
+    changes.push({ kind: 'cut', ref: r.item.ref, name: r.project.name, reason: cutReason, restorable: true })
+    drop.add(i)
+  }
+  const cuts: number[] = []
+  for (let k = riders.length - 1; k >= 0; k--) {
+    const i = riders[k]!
+    const p = rows[i]!.project
+    if (full) { cuts.push(i); continue }
+    if (p.weeks <= left) { left -= p.weeks; continue }
+    full = true
+    if (!schoolWorkOf(p) && !p.period && left >= 1) {
+      const q = shortenedWeeks(p, left)
+      swap.set(i, { ...rows[i]!, project: q })
+      changes.push({ kind: 'shorten', ref: rows[i]!.item.ref, name: p.name, reason: '졸업 전에 끝나게 앞부분을 줄였어요', fromWeeks: p.weeks, toWeeks: left, toLabel: `남은 ${left}주` })
+      left = 0
+    } else cuts.push(i)
+  }
+  cuts.reverse().forEach(cutOne)   // 바뀐 것은 계획 순서대로
+  return rows.flatMap((r, i) => (drop.has(i) ? [] : [swap.get(i) ?? r]))
+}
 
 /** 길 하나를 내 진로상황에 맞춘다 */
-export function applySituation(prep: JobPreparation, path: PrepPath, profile: CareerProfile): SituationResult {
+export function applySituation(prep: JobPreparation, path: PrepPath, profile: CareerProfile, opts: SituationOptions = {}): SituationResult {
+  const today = opts.today ?? new Date()
+  const restored = opts.restored ?? new Set<string>()
   const school = profile.school
   const inCollege = school === 'college'
   const collegeDone = school === 'college_grad' || school === 'grad_school' || school === 'grad_done'
@@ -223,13 +325,15 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
   const inGrad = school === 'grad_school'
   const gradDone = school === 'grad_done'
   const related = isRelated(profile, prep.jobCode)
+  const yearAssumed = inCollege && !profile.year
   const year = Math.min(4, Math.max(1, Math.round(profile.year ?? 1)))
   const major = prep.plan.relatedMajor || '관련 학과'
 
-  const rows: SituationRow[] = []
+  let rows: SituationRow[] = []
   const optional: SituationRow[] = []
   const changes: SituationChange[] = []
   const cut = (item: PrepItem, p: PrepProject, reason: string) => changes.push({ kind: 'cut', ref: item.ref, name: p.name, reason })
+  const courses: { project: PrepProject; R: number; yearWord: string }[] = []   // 학사 일정으로 센 학부 과정(넘침 규칙을 볼 것)
 
   let cutCourse: 'degree' | 'master' | null = null   // 바로 앞의 과정이 졸업으로 빠졌는가
   let lastCourseKept = false                          // 바로 앞의 과정이 플랜에 남았는가(과정 중 걸음을 그 안에 겹쳐 놓는다)
@@ -258,15 +362,18 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
         continue
       }
       if (collegeDone) { cut(item, p, '졸업했어요'); cutCourse = 'degree'; continue }
+      // 남은 학년 — 학사 일정(정20-A). 학년을 적지 않았으면 1학년으로 센다(정20-D — 화면이 '학년 적기 ›'를 붙인다)
       const totalYears = Math.max(1, Math.round(p.weeks / 52))
-      const remain = Math.max(1, totalYears - year + 1)
-      if (remain < totalYears) {
-        const q = shortened(p, remain * 52)
-        rows.push({ item, project: q, during: false })
-        changes.push({ kind: 'shorten', ref: item.ref, name: p.name, reason: `${year >= 4 ? '4학년 이상' : `${year}학년`}이에요(이번 학년 포함)`, fromWeeks: p.weeks, toWeeks: q.weeks })
-      } else {
-        rows.push({ item, project: p, during: false })
-      }
+      const y = Math.min(year, totalYears)
+      const R = remainingCourseWeeks(today, p.weeks, year)
+      const end = graduationEnd(today, totalYears, year)
+      const yearWord = year >= 4 ? '4학년 이상' : `${year}학년`
+      const reason = yearAssumed ? '학년을 적지 않아 1학년으로 셌어요' : `${yearWord}이에요 · 졸업까지 남은 기간으로 셌어요`
+      const q = shortenedTo(p, R, end)
+      rows.push({ item, project: q, during: false })
+      if (q !== p) changes.push({ kind: 'shorten', ref: item.ref, name: p.name, reason, fromWeeks: p.weeks, toWeeks: R, toLabel: `${untilLabel(end)}(${R}주)`, ...(yearAssumed ? { yearAssumed: true } : {}) })
+      else if (yearAssumed) changes.push({ kind: 'count', ref: item.ref, name: p.name, reason, yearAssumed: true })
+      courses.push({ project: q, R, yearWord: `${y}학년` })
       lastCourseKept = true
       continue
     }
@@ -300,11 +407,17 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
     if (p.course) lastCourseKept = true
   }
 
+  // 넘치는 과정 중 걸음(정20-B) — 학사 일정으로 센 학부 과정마다
+  for (const c of courses) {
+    const idx = rows.findIndex((r) => r.project === c.project)
+    if (idx >= 0) rows = fitRiders(rows, idx, c.R, c.yearWord, restored, changes)
+  }
+
   const sum = sumWeeks(rows.map((r) => ({ item: { ...r.item, during: r.during }, project: r.project })))
   return { rows, optional, changes, weeks: sum.weeks, courseWeeks: sum.courseWeeks }
 }
 
-/** 템플릿 카드의 한 줄 — "간호학과 2학년이에요" */
+/** 템플릿 카드의 한 줄 — "간호학과 2학년이에요". 학년을 적지 않았으면 "간호학과에 다니고 있어요"(예전엔 '간호학과이에요'로 깨졌다) */
 export function situationSentence(prep: JobPreparation, profile: CareerProfile): string {
   const related = isRelated(profile, prep.jobCode) && asksRelated(prep)
   const major = prep.plan.relatedMajor || ''
@@ -312,7 +425,8 @@ export function situationSentence(prep: JobPreparation, profile: CareerProfile):
     case 'high': return '고등학생이에요'
     case 'hs_grad': return '고등학교를 졸업했어요'
     case 'college': {
-      const y = profile.year ? (profile.year >= 4 ? ' 4학년 이상' : ` ${profile.year}학년`) : ''
+      if (!profile.year) return related && major ? `${major}에 다니고 있어요` : '대학생이에요'
+      const y = profile.year >= 4 ? ' 4학년 이상' : ` ${profile.year}학년`
       return related && major ? `${major}${y}이에요` : `대학생${y}이에요`
     }
     case 'college_grad': return related && major ? `${josa(major, '을', '를')} 졸업했어요` : '대학을 졸업했어요'

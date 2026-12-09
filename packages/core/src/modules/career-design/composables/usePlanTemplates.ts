@@ -14,7 +14,7 @@ import type { JobPreparation, PrepItem, PrepProject } from '@/modules/encycloped
 import { helperExampleToProject, projectToExample } from './useHelperExamples'
 import type { CareerProfile, DayOfWeek, Project, ProjectCategory } from '../types/career-design'
 import { suggestionForTrack } from '../lib/routine'
-import { applySituation, canHave, haveTargetOf, isOwned, situationSentence, type HaveTarget, type SituationChange } from '../lib/situation'
+import { applySituation, canHave, haveTargetOf, isOwned, situationSentence, type HaveTarget, type SituationChange, type SituationOptions } from '../lib/situation'
 
 // mine = 내 진로상황에 맞춘 플랜(2026-11-16). 내 진로상황이 있으면 이 카드 하나를 먼저 보여 주고, 나머지는 '처음부터 전부 보기'
 export type StageKey = 'nonmajor' | 'major' | 'basic' | 'mine'
@@ -154,11 +154,12 @@ export function buildPlanTemplates(prep: JobPreparation, track: string | null | 
 /**
  * 내 진로상황에 맞춘 플랜 하나(2026-11-16) — 학교·관련 학과·이미 해 둔 것으로 걸음을 빼고 남은 학교 과정을 줄인다.
  * 계산 규칙은 lib/situation.ts. 뺀 것·줄인 것은 이유와 함께 changes 로 준다(카드 맨 위 '내 상황이라 바뀐 것')
+ * opts.today — 남은 학년을 학사 일정으로 셀 오늘(2026-12-09 정20-A, 화면은 getToday()) · opts.restored — '아직 안 했어요'로 되돌린 걸음(정20-B)
  */
-export function buildSituationTemplate(prep: JobPreparation, track: string | null | undefined, profile: CareerProfile): PlanTemplate | null {
+export function buildSituationTemplate(prep: JobPreparation, track: string | null | undefined, profile: CareerProfile, opts: SituationOptions = {}): PlanTemplate | null {
   const path = pathOf(prep, track ?? prep.defaultTrack)
   if (!path) return null
-  const res = applySituation(prep, path, profile)
+  const res = applySituation(prep, path, profile, opts)
   if (!res.rows.length) return null
   const trackName = prep.tracks.length > 1 ? (prep.tracks.find((t) => t.id === path.track)?.name ?? '') : ''
   const skipRefs: Record<string, HaveTarget> = {}

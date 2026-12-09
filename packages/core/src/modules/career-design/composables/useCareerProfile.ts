@@ -68,6 +68,17 @@ export function schoolSummary(p: CareerProfile | null): string {
   return [head, atCollege(p.school) ? p.major : ''].filter(Boolean).join(' · ')
 }
 
+/**
+ * 묻는 화면의 첫 값(2026-12-09 정20-D · 법률 F1) — 적어 둔 것이 있으면 그대로, 없으면 가입 때 고른 '지금 상황'으로 학교만 채운다.
+ * 학년은 미리 채우지 않는다(예전엔 대학생이면 1학년을 넣어, 아무것도 안 고르고 눌러도 '대학생 1학년'이 저장됐다).
+ * prefilledSchool — 가입 답으로 채운 학교(칩 아래 '가입 때 고른 답으로 채웠어요'). 적어 둔 것이 있으면 없다
+ */
+export function initialDraft(saved: CareerProfile | null, onboardingStatus: number | null): { draft: CareerProfile; prefilledSchool: CareerSchool | undefined } {
+  if (saved) return { draft: cloneProfile(saved), prefilledSchool: undefined }
+  const school = schoolFromOnboarding(onboardingStatus)
+  return { draft: { ...emptyProfile(), ...(school ? { school } : {}) }, prefilledSchool: school }
+}
+
 /** 적은 것이 하나라도 있는가 */
 export const hasAnything = (p: CareerProfile | null) =>
   !!p && (!!p.school || !!p.major || p.relatedJobs.length > 0 || p.has.length > 0 || p.records.length > 0)
