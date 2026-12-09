@@ -129,8 +129,9 @@
                   <PeriodTag v-if="p.period" />
                   <span v-else-if="p.course" class="cd-tpl__project-tag">정해진 과정</span>
                   <span v-if="p.during" class="cd-tpl__project-tag">과정 중에</span>
-                  <span class="cd-tpl__project-meta">{{ formatWeeks(p.curriculum?.length ?? 0) }} · 주 {{ p.days.length }}회 {{ p.duration }}분</span>
                 </span>
+                <!-- 기간·횟수는 칩 줄 아래 한 줄로(2026-12-09 — 칩 셋과 '이미 있어요' 옆에서 한 글자씩 세로로 꺾였다) -->
+                <span class="cd-tpl__project-meta">{{ formatWeeks(p.curriculum?.length ?? 0) }} · 주 {{ p.days.length }}회 {{ p.duration }}분</span>
                 <span class="cd-tpl__project-name">{{ p.name }}</span>
                 <!-- '기타'는 알려 주는 것이 없어 적지 않는다(준비과정 탭과 같게) -->
                 <span v-if="p.method !== 'etc' && methodLine(p.method, p.methodDetail)" class="cd-tpl__project-method"><AppIcon :name="methodIcon(p.method)" /> {{ methodLine(p.method, p.methodDetail) }}</span>
@@ -596,10 +597,10 @@ function startFrom(t: PlanTemplate) {
     margin-top: 1px;
   }
   &__project-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  &__project-top { display: flex; align-items: center; gap: 6px; }
+  &__project-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   &__project-cat { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
   &__project-name { font-size: 14px; font-weight: 600; color: #333; }
-  &__project-meta { font-size: 11px; color: #999; }
+  &__project-meta { font-size: 11px; color: #6E6E6E; white-space: nowrap; }
   &__project-tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; background: #ECEEF1; color: #666; }
   // '이미 있어요' — 가지고 있는 면허·성적을 플랜에서 뺀다
   &__have {
