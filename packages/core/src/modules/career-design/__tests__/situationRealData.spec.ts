@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildSituationTemplate } from '../composables/usePlanTemplates'
+import { collegeYearsOf } from '../lib/situation'
+import { CSAT_REFS } from '../lib/csat'
 import { buildTimeline, pacedProjects } from '../composables/usePlanPace'
 import { duringOwners, projectEndWeek, projectWeeks } from '../composables/usePlanTimeline'
 import { syncApplyItem } from '../lib/examDate'
@@ -47,7 +49,13 @@ function broken(projects: Project[], st: Map<string, number>, restoredAny: boole
     const rEnd = Math.max(cEnd, ...riders.map((p) => projectEndWeek(st.get(p.id)!, p)))
     let next = projects.length
     for (let i = ci + 1; i < projects.length; i++) if (projects[i]!.course) { next = i; break }
-    for (const a of projects.slice(ci + 1, next)) if (!owners.has(a.id) && st.get(a.id)! <= rEnd) out.push(`I1 ${a.name}`)
+    projects.slice(ci + 1, next).forEach((a, k) => {
+      if (owners.has(a.id) || st.get(a.id)! > rEnd) return
+      // 이 걸음보다 앞에 적힌 딸린 걸음만으로도 겹치면 배치 문제(I1), 뒤에 적힌 딸린 걸음 때문이면 자료 순서
+      const before = riders.filter((r) => projects.indexOf(r) < ci + 1 + k)
+      const endBefore = Math.max(cEnd, ...before.map((p) => projectEndWeek(st.get(p.id)!, p)))
+      out.push(`${st.get(a.id)! <= endBefore ? 'I1' : '자료 순서'} ${a.name}`)
+    })
     const W = riders.reduce((n, p) => n + projectWeeks(p), 0)
     if (!restoredAny && W <= projectWeeks(c)) for (const r of riders) if (projectEndWeek(st.get(r.id)!, r) > cEnd) out.push(`I3 ${r.name}`)
   })
@@ -63,6 +71,8 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
     let runs = 0; let others = 0
     const otherPlans = new Set<string>()
     const dataOrder = new Set<string>()
+    const longCourse = new Set<string>()
+    let highRuns = 0
     for (const [code, prep] of Object.entries(dump)) {
       const shortenable = prep.paths.some((path) => path.items.some((i) => {
         const p = prep.projects[i.ref]
@@ -72,7 +82,8 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
       const tracks = prep.tracks.length ? prep.tracks.map((t) => t.id) : [null]
       if (shortenable) {
         plans.add(prep.plan.jobCode); jobs.add(code)
-        for (const track of tracks) for (const year of [1, 2, 3, 4]) for (const today of STARTS) {
+        const maxYear = collegeYearsOf(prep)   // 학년 칩 수(①-나 — 5·6년 과정은 5·6학년까지)
+        for (const track of tracks) for (let year = 1; year <= maxYear; year++) for (const today of STARTS) {
           const prof: CareerProfile = { school: 'college', year, relatedJobs: [{ jobCode: code, name: prep.title }], has: [], records: [] }
           const t = buildSituationTemplate(prep, track, prof, { today })
           if (!t) { fails.push(`${code} ${track} ${year}학년: 템플릿 없음`); continue }
@@ -80,6 +91,10 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
           for (const c of t.changes ?? []) if (c.kind === 'shorten' && c.fromWeeks && c.toWeeks != null && c.toLabel?.includes('월까지')) {
             const total = Math.round(c.fromWeeks / 52)
             if (c.toWeeks < 1 || c.toWeeks > Math.max(1, total - Math.min(year, total) + 1) * 52) fails.push(`${code} ${track} ${year}학년 ${keyOf(today)}: I4 ${c.toWeeks}`)
+          }
+          if (year >= 5 && keyOf(today) === '2026-12-09') {
+            const c = (t.changes ?? []).find((x) => x.kind === 'shorten' && x.toLabel?.includes('월까지'))
+            longCourse.add(`${prep.plan.jobCode} ${prep.plan.displayName} ${year}학년: ${c?.toLabel ?? '줄이지 않음'}`)
           }
           const restorable = (t.changes ?? []).filter((c) => c.restorable).map((c) => c.ref)
           if (restorable.length) {
@@ -114,9 +129,28 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
         }
       }
     }
+    // 고등학생 1~3학년 · 고3 수능 '봤어요' — 수능 걸음 셋이 든 계획마다(①-나)
+    for (const [code, prep] of Object.entries(dump)) {
+      const hasCsat = prep.paths.some((path) => path.items.some((i) => (CSAT_REFS as readonly string[]).includes(i.ref)))
+      if (!hasCsat) continue
+      const tracks = prep.tracks.length ? prep.tracks.map((t) => t.id) : [null]
+      for (const track of tracks) for (const year of [1, 2, 3]) for (const csatTaken of year === 3 ? [false, true] : [false]) for (const h of [8, 16]) {
+        const prof: CareerProfile = { school: 'high', year, relatedJobs: [], has: [], records: [] }
+        const t = buildSituationTemplate(prep, track, prof, { today: STARTS[0], csatTaken })
+        if (!t) continue
+        const csatLeft = t.projects.filter((p) => p.name.startsWith('수능')).length
+        if (csatTaken && csatLeft) fails.push(`${code} ${track} 고3 봤어요: 수능 걸음이 남음 ${csatLeft}`)
+        const st = place(t.projects, keyOf(STARTS[0]!), h)
+        const b = broken(t.projects, st, true).filter((x) => !x.startsWith('I3'))
+        b.filter((x) => x.startsWith('자료 순서')).forEach((x) => dataOrder.add(`${code} ${prep.plan.displayName} · ${x}`))
+        const real = b.filter((x) => !x.startsWith('자료 순서'))
+        if (real.length) fails.push(`${code} ${track} 고${year}${csatTaken ? ' 봤어요' : ''} 주${h}시간: ${real.join(', ')}`)
+        highRuns++
+      }
+    }
     if (REPORT) {
       fs.writeFileSync(REPORT, JSON.stringify({
-        plans: plans.size, jobs: jobs.size, runs, otherPlans: otherPlans.size, otherRuns: others, fails, dataOrder: [...dataOrder],
+        plans: plans.size, jobs: jobs.size, runs, otherPlans: otherPlans.size, otherRuns: others, highRuns, fails, dataOrder: [...dataOrder], longCourse: [...longCourse],
         overflow: [...overflow].map(([k, v]) => ({ plan: k, cases: [...v] })),
       }, null, 1))
     }

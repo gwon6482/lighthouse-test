@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applySituation, graduationEnd, remainingCourseWeeks, asksRelated, haveCandidates, isHad, haveRefOf, situationSentence, toHaeyo, trimFront,
+  applySituation, collegeYearsOf, graduationEnd, remainingCourseWeeks, asksRelated, haveCandidates, isHad, haveRefOf, situationSentence, toHaeyo, trimFront,
   pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave,
 } from '../lib/situation'
 import { buildPlanTemplates, buildSituationTemplate } from '../composables/usePlanTemplates'
@@ -70,7 +70,7 @@ describe('내 진로상황 — 학교와 관련 학과', () => {
   it('한 줄 설명', () => {
     const prep = nurse()
     expect(situationSentence(prep, profile({ school: 'college', year: 2, ...related }))).toBe('간호학과 2학년이에요')
-    expect(situationSentence(prep, profile({ school: 'college', year: 4, ...related }))).toBe('간호학과 4학년 이상이에요')
+    expect(situationSentence(prep, profile({ school: 'college', year: 4, ...related }))).toBe('간호학과 4학년이에요')   // 12-09부터 학년은 지금 학년 숫자(마지막 칩 '4+'도 4)
     expect(situationSentence(prep, profile({ school: 'college_grad', ...related }))).toBe('간호학과를 졸업했어요')
     expect(situationSentence(prep, profile({ school: 'college', year: 1 }))).toBe('대학생 1학년이에요')
     expect(situationSentence(prep, profile({ school: 'hs_grad' }))).toBe('고등학교를 졸업했어요')
@@ -495,5 +495,47 @@ describe('넘치는 과정 중 걸음(정20-B)', () => {
   it('고등학생·졸업자는 넘침 규칙 밖(지금과 같다)', () => {
     expect(run(profile({ school: 'high' }), DEC9).changes).toEqual([])
     expect(run(profile({ school: 'college_grad', ...related }), DEC9).changes.some((c) => c.restorable)).toBe(false)
+  })
+})
+
+// ── 2026-12-09 정20-D·F(LHT-082 ①-나) — 학년 칩을 과정 연수까지 · 고3 수능 여부 ──
+describe('학년 1~6과 고등학생(①-나)', () => {
+  const sixYear = () => {
+    const prep = nurse()
+    prep.projects['cp.degree-4y'] = { ...prep.projects['cp.degree-4y']!, weeks: 312, phases: [{ weeks: 52, title: '1학년', items: ['가'] }, { weeks: 208, title: '2~5학년', items: ['나'] }, { weeks: 52, title: '6학년', items: ['다'] }] }
+    return prep
+  }
+  it('그 계획의 대학 과정 연수 — 4년 과정 4, 6년 과정 6, 과정이 없으면 4', () => {
+    expect(collegeYearsOf(nurse())).toBe(4)
+    expect(collegeYearsOf(sixYear())).toBe(6)
+    expect(collegeYearsOf(null)).toBe(4)
+  })
+  it('6년 과정 5·6학년 — 예전엔 4가 끝이라 \'남은 3년\'(156주)이었다', () => {
+    const prep = sixYear()
+    const at = (year: number) => applySituation(prep, prep.paths[0]!, profile({ school: 'college', year, ...related }), { today: DEC9 }).rows[0]!.project.weeks
+    expect([1, 2, 3, 4, 5, 6].map(at)).toEqual([273, 220, 168, 116, 64, 12])
+  })
+  it('학년이 과정 연수보다 크면 마지막 학년(예전 \'4+\'로 저장한 6년 과정 사람은 4학년으로 센다)', () => {
+    const r = run(profile({ school: 'college', year: 6, ...related }), DEC9)
+    expect(r.rows[0]!.project.weeks).toBe(12)
+    expect(r.changes.find((c) => c.kind === 'shorten')!.reason).toBe('4학년이에요 · 졸업까지 남은 기간으로 셌어요')
+  })
+  it('고3이 올해 수능을 봤으면 수능 걸음만 빼고 원서부터', () => {
+    const prep = nurse()
+    prep.projects['cp.csat-concept'] = { ...prep.projects['cp.csat-a']!, id: 'cp.csat-concept' }
+    prep.projects['cp.csat-past'] = { ...prep.projects['cp.csat-b']!, id: 'cp.csat-past' }
+    prep.projects['cp.csat-final'] = { ...prep.projects['cp.csat-c']!, id: 'cp.csat-final' }
+    prep.paths[0]!.items = prep.paths[0]!.items.map((i) => ({ ...i, ref: ({ 'cp.csat-a': 'cp.csat-concept', 'cp.csat-b': 'cp.csat-past', 'cp.csat-c': 'cp.csat-final' } as Record<string, string>)[i.ref] ?? i.ref }))
+    const took = applySituation(prep, prep.paths[0]!, profile({ school: 'high', year: 3 }), { today: DEC9, csatTaken: true })
+    expect(took.rows[0]!.project.id).toBe('cp.apply')
+    expect(took.changes.map((c) => [c.ref, c.reason])).toEqual([['cp.csat-concept', '올해 수능을 봤어요'], ['cp.csat-past', '올해 수능을 봤어요'], ['cp.csat-final', '올해 수능을 봤어요']])
+    // 답하지 않으면(또는 다시 볼 거예요) 그대로
+    expect(applySituation(prep, prep.paths[0]!, profile({ school: 'high', year: 3 }), { today: DEC9 }).changes).toEqual([])
+    // 대학생에게는 쓰지 않는다(관련 학과가 아니면 수능 걸음이 그대로)
+    expect(applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 1 }), { today: DEC9, csatTaken: true }).changes.some((c) => c.reason === '올해 수능을 봤어요')).toBe(false)
+  })
+  it('카드 머리 글 — 고등학생 학년', () => {
+    expect(situationSentence(nurse(), profile({ school: 'high', year: 3 }))).toBe('고등학교 3학년이에요')
+    expect(situationSentence(nurse(), profile({ school: 'high' }))).toBe('고등학생이에요')
   })
 })

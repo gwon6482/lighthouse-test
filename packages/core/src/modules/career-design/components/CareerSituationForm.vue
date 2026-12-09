@@ -16,15 +16,16 @@
       </div>
       <!-- 가입 답으로 미리 채운 학교(2026-12-09 정20-D · 법률 F1) — 어디서 온 값인지 밝힌다. 다른 학교를 고르면 사라진다 -->
       <p v-if="prefilledSchool && modelValue.school === prefilledSchool" class="csf-filled">가입 때 고른 답으로 채웠어요</p>
-      <template v-if="modelValue.school === 'college'">
+      <!-- 학년(2026-12-09 정20-D·F) — 대학생은 그 계획의 대학 과정 연수까지(마지막 칩만 '○+'), 고등학생은 1·2·3. 미리 고르지 않는다 -->
+      <template v-if="years.length">
         <p class="csf-q csf-q--sm">학년</p>
         <div class="csf-chips" role="group" aria-label="학년">
           <button
-            v-for="y in YEAR_OPTIONS"
+            v-for="y in years"
             :key="y.value"
             type="button"
-            :class="['csf-chip', 'csf-chip--num', { 'is-on': modelValue.year === y.value }]"
-            :aria-pressed="modelValue.year === y.value"
+            :class="['csf-chip', 'csf-chip--num', { 'is-on': yearOn(y.value) }]"
+            :aria-pressed="yearOn(y.value)"
             @click="patch({ year: y.value })"
           >{{ y.label }}</button>
         </div>
@@ -33,6 +34,16 @@
         <span>학과 (선택)</span>
         <input :id="`csf-major-${mode}`" :value="modelValue.major ?? ''" maxlength="60" placeholder="예: 간호학과" @input="patch({ major: ($event.target as HTMLInputElement).value })" />
       </label>
+    </section>
+
+    <!-- 고3에게만, 수능일부터 2월 말까지(정20-F) — 하나만 고르니 두 칸 버튼. 저장하지 않는다(결정 27 — 이 화면들 사이의 메모리에만) -->
+    <section v-if="mode === 'step' && csatOpen" class="csf-card">
+      <p class="csf-q">올해 수능을 봤어요?<small>선택</small></p>
+      <div class="csf-seg" role="group" aria-label="올해 수능을 봤어요?">
+        <button type="button" :class="{ 'is-on': csatAnswer === 'took' }" :aria-pressed="csatAnswer === 'took'" @click="pickCsat('took')">봤어요</button>
+        <button type="button" :class="{ 'is-on': csatAnswer === 'again' }" :aria-pressed="csatAnswer === 'again'" @click="pickCsat('again')">다시 볼 거예요</button>
+      </div>
+      <p class="csf-filled">답하지 않으면 수능 걸음을 그대로 둬요. 이 답은 저장하지 않고 계획을 짤 때만 써요.</p>
     </section>
 
     <!-- 목표 직업과 관련된 학과인가 — 그 계획에 학과에 따라 빠지는 걸음이 있을 때만, 대학생 이상일 때만 -->
@@ -92,11 +103,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppIcon from '@/shared/components/AppIcon.vue'
 import CareerRecordsEditor from './CareerRecordsEditor.vue'
-import { SCHOOL_OPTIONS, YEAR_OPTIONS, atCollege } from '../composables/useCareerProfile'
-import { asksRelated, haveCandidates, isHad, sameHave, withoutHave, type HaveTarget } from '../lib/situation'
+import { SCHOOL_OPTIONS, atCollege, takesYear, yearOptions } from '../composables/useCareerProfile'
+import { useCsatAnswer } from '../composables/useCsatAnswer'
+import { csatAskOpen, type CsatAnswer } from '../lib/csat'
+import { getToday } from '@/shared/utils/dev-date'
+import { asksRelated, collegeYearsOf, haveCandidates, isHad, sameHave, withoutHave, type HaveTarget } from '../lib/situation'
 import type { JobPreparation } from '@/modules/encyclopedia/types/encyclopedia'
 import type { CareerProfile, CareerSchool } from '../types/career-design'
 
@@ -110,13 +124,27 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: CareerProfile): void }>()
 
+// 학년 칩 — 대학생은 목표 직업 예시 계획의 대학 과정 연수까지(없으면 1·2·3·4+). 마지막 칩은 그보다 큰 저장값(예전 4+ 뒤의 값)도 켠다
+const years = computed(() => yearOptions(props.modelValue.school, collegeYearsOf(props.prep)))
+const yearOn = (v: number) => {
+  const y = props.modelValue.year
+  const last = years.value[years.value.length - 1]?.value
+  return y === v || (v === last && !!y && y > v)
+}
+// 수능 물음(정20-F) — 답은 메모리에만. 학교·학년이 바뀌어 물음이 닫히면 답도 비운다
+const { csatAnswer } = useCsatAnswer()
+const csatOpen = computed(() => csatAskOpen(getToday(), props.modelValue.school, props.modelValue.year))
+watch(csatOpen, (open) => { if (!open) csatAnswer.value = null })
+function pickCsat(a: Exclude<CsatAnswer, null>) { csatAnswer.value = csatAnswer.value === a ? null : a }
+
 const patch = (p: Partial<CareerProfile>) => emit('update:modelValue', { ...props.modelValue, ...p })
 
 // 학교를 바꾸면 그 단계에 없는 칸을 비운다(고등학생에게 학년·학과는 없다)
 function setSchool(school: CareerSchool) {
   const next: CareerProfile = { ...props.modelValue, school }
-  // 학년은 미리 채우지 않는다(2026-12-09 정20-D — 예전엔 대학생을 고르면 1학년이 저절로 들어갔다)
-  if (school !== 'college') delete next.year
+  // 학년은 미리 채우지 않는다(2026-12-09 정20-D — 예전엔 대학생을 고르면 1학년이 저절로 들어갔다).
+  // 학교를 바꾸면 학년도 비운다(대학생 학년과 고등학생 학년은 뜻이 다르다)
+  if (school !== props.modelValue.school || !takesYear(school)) delete next.year
   if (!atCollege(school)) delete next.major
   emit('update:modelValue', next)
 }

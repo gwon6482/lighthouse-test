@@ -231,6 +231,8 @@ import FirstWeeksBox from '../components/FirstWeeksBox.vue'
 import { useAuthStore } from '@/shared/stores/auth'
 import { DEFAULT_PACE_HOURS, PACES, paceFromSituation } from '../composables/usePlanPace'
 import { isExam } from '../lib/examPace'
+import { useCsatAnswer } from '../composables/useCsatAnswer'
+import { csatAskOpen } from '../lib/csat'
 import AppIcon from '@/shared/components/AppIcon.vue'
 
 const router = useRouter()
@@ -346,6 +348,9 @@ const templates = computed(() => (prep.value ? buildPlanTemplates(prep.value, tr
 const situationOn = computed(() => route.query.situation !== 'skip' && hasAnything(careerProfile.value))
 // 남은 학년은 학사 일정으로(2026-12-09 정20-A) — 오늘은 getToday() · '아직 안 했어요'로 되돌린 걸음은 화면 안에서만 기억한다(정20-B)
 const restored = ref<Set<string>>(new Set())
+// 고3이 올해 수능을 봤다(정20-F) — 내 진로상황 화면에서 고른 답(저장하지 않음, 메모리). 물음이 열리는 사람·때일 때만 쓴다
+const { csatAnswer } = useCsatAnswer()
+const csatTaken = computed(() => csatAnswer.value === 'took' && csatAskOpen(getToday(), careerProfile.value?.school, careerProfile.value?.year))
 function toggleRestore(ref: string) {
   const next = new Set(restored.value)
   if (next.has(ref)) next.delete(ref)
@@ -354,7 +359,7 @@ function toggleRestore(ref: string) {
 }
 watch([track, () => prep.value?.jobCode], () => { restored.value = new Set() })
 const mine = computed(() => (situationOn.value && prep.value && careerProfile.value
-  ? buildSituationTemplate(prep.value, track.value, { ...careerProfile.value, has: has.value }, { today: getToday(), restored: restored.value })
+  ? buildSituationTemplate(prep.value, track.value, { ...careerProfile.value, has: has.value }, { today: getToday(), restored: restored.value, csatTaken: csatTaken.value })
   : null))
 const showAll = ref(false)
 const shownTemplates = computed(() => (mine.value ? [mine.value, ...(showAll.value ? templates.value : [])] : templates.value))

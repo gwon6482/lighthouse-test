@@ -18,6 +18,7 @@ import type { JobPreparation, PrepItem, PrepPath, PrepPhase, PrepProject } from 
 import { sumWeeks } from '@/modules/encyclopedia/lib/preparation'
 import type { CareerProfile } from '../types/career-design'
 import { atCollege } from '../composables/useCareerProfile'
+import { CSAT_REFS } from './csat'
 
 /** 이미 해 뒀을 수 있는 걸음 — 자격·면허·어학(유형 cert)과 근무 경험. 학교·수련 과정은 학교 질문으로 다룬다 */
 export const canHave = (p: PrepProject) =>
@@ -264,8 +265,24 @@ export interface SituationResult {
   weeks: number                   // 차례로 할 때의 주 수(과정 중 걸음은 겹쳐 세지 않는다)
   courseWeeks: number
 }
-/** today: 학사 일정의 오늘(부르는 쪽이 getToday()로 넘긴다) · restored: '아직 안 했어요'로 되돌린 걸음의 ref(화면 안에서만 기억한다) */
-export interface SituationOptions { today?: Date; restored?: ReadonlySet<string> }
+/**
+ * today: 학사 일정의 오늘(부르는 쪽이 getToday()로 넘긴다) · restored: '아직 안 했어요'로 되돌린 걸음의 ref(화면 안에서만 기억한다)
+ * csatTaken: 고3이 "올해 수능을 봤어요?"에 '봤어요'(정20-F) — 저장하지 않는 답이라 프로필이 아니라 여기로 받는다(lib/csat.ts)
+ */
+export interface SituationOptions { today?: Date; restored?: ReadonlySet<string>; csatTaken?: boolean }
+
+/**
+ * 그 계획의 대학 과정 연수(2026-12-09 정20-D) — 학년 칩 수를 정한다(4와 이 값 가운데 큰 쪽).
+ * 남은 학년 계산이 드는 학부 과정(전공자 생략 · 학위를 대신하는 과정 아님) 가운데 가장 긴 것. 없으면 4
+ */
+export function collegeYearsOf(prep: Pick<JobPreparation, 'paths' | 'projects'> | null | undefined): number {
+  let years = 4
+  for (const path of prep?.paths ?? []) for (const i of path.items) {
+    const p = prep!.projects[i.ref]
+    if (p?.course && !i.optional && !i.major && !p.replacesCollege) years = Math.max(years, Math.round(p.weeks / 52))
+  }
+  return years
+}
 
 // 학교가 하는 걸음인가 — 규칙 5(졸업으로 빠진 과정 안의 걸음)와 같은 기준(학부)
 const schoolWorkOf = (p: PrepProject) => p.type === 'edu' || p.type === 'activity'
@@ -326,7 +343,8 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
   const gradDone = school === 'grad_done'
   const related = isRelated(profile, prep.jobCode)
   const yearAssumed = inCollege && !profile.year
-  const year = Math.min(4, Math.max(1, Math.round(profile.year ?? 1)))
+  // 학년은 지금 학년 숫자(1~6). 과정 연수보다 크면 마지막 학년으로 본다(remainingCourseWeeks) — 예전엔 4가 끝이라 6년 과정 5·6학년이 '남은 3년'이 됐다
+  const year = Math.max(1, Math.round(profile.year ?? 1))
   const major = prep.plan.relatedMajor || '관련 학과'
 
   let rows: SituationRow[] = []
@@ -346,6 +364,11 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
     const forAny = item.skipFor === 'any'
     const schoolSkip = forAny ? anyCollege : related && anyCollege
 
+    // 0) 고3이 올해 수능을 봤다(정20-F) — 수능 걸음 셋만 뺀다. 원서·실기 입시는 남긴다
+    if (opts.csatTaken && school === 'high' && (CSAT_REFS as readonly string[]).includes(item.ref)) {
+      cut(item, p, '올해 수능을 봤어요')
+      continue
+    }
     // 1) 대학 입시(수능·원서·실기 입시)
     if (!item.major && p.subtype === 'admission' && schoolSkip) {
       cut(item, p, inCollege
@@ -367,7 +390,7 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
       const y = Math.min(year, totalYears)
       const R = remainingCourseWeeks(today, p.weeks, year)
       const end = graduationEnd(today, totalYears, year)
-      const yearWord = year >= 4 ? '4학년 이상' : `${year}학년`
+      const yearWord = `${y}학년`
       const reason = yearAssumed ? '학년을 적지 않아 1학년으로 셌어요' : `${yearWord}이에요 · 졸업까지 남은 기간으로 셌어요`
       const q = shortenedTo(p, R, end)
       rows.push({ item, project: q, during: false })
@@ -422,11 +445,11 @@ export function situationSentence(prep: JobPreparation, profile: CareerProfile):
   const related = isRelated(profile, prep.jobCode) && asksRelated(prep)
   const major = prep.plan.relatedMajor || ''
   switch (profile.school) {
-    case 'high': return '고등학생이에요'
+    case 'high': return profile.year ? `고등학교 ${profile.year}학년이에요` : '고등학생이에요'
     case 'hs_grad': return '고등학교를 졸업했어요'
     case 'college': {
       if (!profile.year) return related && major ? `${major}에 다니고 있어요` : '대학생이에요'
-      const y = profile.year >= 4 ? ' 4학년 이상' : ` ${profile.year}학년`
+      const y = ` ${profile.year}학년`
       return related && major ? `${major}${y}이에요` : `대학생${y}이에요`
     }
     case 'college_grad': return related && major ? `${josa(major, '을', '를')} 졸업했어요` : '대학을 졸업했어요'

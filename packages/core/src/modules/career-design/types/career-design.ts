@@ -221,7 +221,7 @@ export type CareerRecordKind = 'cert' | 'language' | 'work' | 'activity' | 'awar
 export interface CareerRecord { id: string; kind: CareerRecordKind; title: string; start: string; end: string; detail: string }
 export interface CareerProfile {
   school?: CareerSchool
-  year?: number                                   // 대학생 학년 1~4(4 = 4학년 이상)
+  year?: number                                   // 지금 학년 숫자 — 대학생 1~6(마지막 칩은 그 과정의 마지막 학년) · 고등학생 1~3(2026-12-09 ①-나, 서버 G2). 그 전의 4 = '4학년 이상'
   major?: string                                  // 학과(선택)
   relatedJobs: { jobCode: string; name: string }[] // "관련 학과예요"라고 답한 목표 직업
   has: { ref: string; name: string }[]            // 이미 해 둔 것 — ref 는 'cp.번호' 또는 '계획 코드:p.번호'

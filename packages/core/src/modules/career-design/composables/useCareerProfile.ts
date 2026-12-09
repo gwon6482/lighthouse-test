@@ -16,10 +16,21 @@ export const SCHOOL_OPTIONS: { value: CareerSchool; label: string }[] = [
   { value: 'grad_school', label: '대학원생' },
   { value: 'grad_done', label: '대학원 졸업' },
 ]
-// 학년 — 1·2·3·4+(4 = 4학년 이상, 2026-11-16 오너)
-export const YEAR_OPTIONS: { value: number; label: string }[] = [
-  { value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4+' },
-]
+// 학년(2026-12-09 정20-D·F, LHT-082 ①-나) — '지금 학년 숫자'를 저장한다. 서버는 대학생 1~6 · 고등학생 1~3만 받는다(G2).
+//   · 대학생: 칩 수 = 4와 목표 직업 예시 계획의 대학 과정 연수 가운데 큰 쪽(5년 과정 1~5, 6년 과정 1~6). 마지막 칩만 '○+'(그 학년 이상)이고
+//     값은 그 과정의 마지막 학년 숫자다. 4년 이하 과정·목표가 없을 때는 지금처럼 1·2·3·4+
+//   · 고등학생: 1·2·3
+//   · 12-09 전에 저장된 4는 '4학년 이상'이었다 — 뜻만 바뀐다(그날 운영에 학년 4인 계정 0, 결정 35)
+export const YEAR_MAX = { college: 6, high: 3 } as const
+export function yearOptions(school?: CareerSchool, courseYears = 4): { value: number; label: string }[] {
+  if (school === 'high') return [1, 2, 3].map((v) => ({ value: v, label: String(v) }))
+  if (school !== 'college') return []
+  const n = Math.min(YEAR_MAX.college, Math.max(4, Math.round(courseYears)))
+  return Array.from({ length: n }, (_, i) => ({ value: i + 1, label: i + 1 === n ? `${n}+` : String(i + 1) }))
+}
+/** 학년을 받는 학교인가 */
+export const takesYear = (s?: CareerSchool) => s === 'college' || s === 'high'
+
 export const RECORD_KINDS: { value: CareerRecordKind; label: string }[] = [
   { value: 'cert', label: '자격증·면허' },
   { value: 'language', label: '어학' },
@@ -58,13 +69,13 @@ export function normalizeProfile(p: Partial<CareerProfile> | null | undefined): 
 export const schoolFromOnboarding = (status?: number | null): CareerSchool | undefined =>
   status === 1 ? 'high' : status === 2 ? 'college' : undefined
 
-export const yearLabel = (y?: number) => (!y ? '' : y >= 4 ? '4학년 이상' : `${y}학년`)
+export const yearLabel = (y?: number) => (!y ? '' : `${y}학년`)
 
 /** 마이페이지·템플릿 요약 한 줄 — "대학생 2학년 · 간호학과" */
 export function schoolSummary(p: CareerProfile | null): string {
   if (!p?.school) return ''
   const label = SCHOOL_OPTIONS.find((o) => o.value === p.school)?.label.replace('(휴학 포함)', '') ?? ''
-  const head = p.school === 'college' && p.year ? `${label} ${yearLabel(p.year)}` : label
+  const head = takesYear(p.school) && p.year ? `${label} ${yearLabel(p.year)}` : label
   return [head, atCollege(p.school) ? p.major : ''].filter(Boolean).join(' · ')
 }
 
