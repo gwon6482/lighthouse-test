@@ -18,7 +18,7 @@ export const nurse = (): JobPreparation => {
     'cp.csat-a': admission('cp.csat-a', 20), 'cp.csat-b': admission('cp.csat-b', 16), 'cp.csat-c': admission('cp.csat-c', 12), 'cp.apply': admission('cp.apply', 4),
     'cp.degree-4y': project('cp.degree-4y', 208, { type: 'edu', subtype: 'major', category: 'knowledge', course: true, phases: [{ weeks: 52, title: '1학년', items: ['가'] }, { weeks: 104, title: '2~3학년', items: ['나'] }, { weeks: 52, title: '4학년', items: ['다'] }] }),
     'cp.bls': project('cp.bls', 1, { type: 'cert', subtype: 'basic', category: 'qualification', haveLabel: 'BLS(기본소생술) 수료' }),
-    'p.clinical': project('p.clinical', 25, { type: 'edu', subtype: 'required-course', category: 'experience' }),
+    'p.clinical': project('p.clinical', 25, { type: 'edu', subtype: 'required-course', category: 'experience', method: 'field_practice' }),
     'p.skills': project('p.skills', 3, { type: 'skill', subtype: 'field' }),
     'cp.license': project('cp.license', 16, { type: 'cert', subtype: 'national-license', category: 'qualification', haveLabel: '보건의료 면허', haveByNote: true }),
     'cp.hospital': project('cp.hospital', 4, { type: 'hiring', subtype: 'interview', category: 'qualification' }),

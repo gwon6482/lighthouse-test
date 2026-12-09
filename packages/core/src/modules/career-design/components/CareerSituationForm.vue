@@ -36,7 +36,7 @@
       </label>
     </section>
 
-    <!-- 고3에게만, 수능일부터 2월 말까지(정20-F) — 하나만 고르니 두 칸 버튼. 저장하지 않는다(결정 27 — 이 화면들 사이의 메모리에만) -->
+    <!-- 고3과 수능 걸음이 든 계획의 고등학교 졸업생에게(2026-12-10), 수능일부터 2월 말까지(정20-F) — 하나만 고르니 두 칸 버튼. 저장하지 않는다(결정 27 — 이 화면들 사이의 메모리에만) -->
     <section v-if="mode === 'step' && csatOpen" class="csf-card">
       <p class="csf-q">올해 수능을 봤어요?<small>선택</small></p>
       <div class="csf-seg" role="group" aria-label="올해 수능을 봤어요?">
@@ -108,7 +108,7 @@ import AppIcon from '@/shared/components/AppIcon.vue'
 import CareerRecordsEditor from './CareerRecordsEditor.vue'
 import { SCHOOL_OPTIONS, atCollege, takesYear, yearOptions } from '../composables/useCareerProfile'
 import { useCsatAnswer } from '../composables/useCsatAnswer'
-import { csatAskOpen, type CsatAnswer } from '../lib/csat'
+import { csatAskOpen, hasCsatSteps, type CsatAnswer } from '../lib/csat'
 import { getToday } from '@/shared/utils/dev-date'
 import { asksRelated, collegeYearsOf, haveCandidates, isHad, sameHave, withoutHave, type HaveTarget } from '../lib/situation'
 import type { JobPreparation } from '@/modules/encyclopedia/types/encyclopedia'
@@ -133,7 +133,7 @@ const yearOn = (v: number) => {
 }
 // 수능 물음(정20-F) — 답은 메모리에만. 학교·학년이 바뀌어 물음이 닫히면 답도 비운다
 const { csatAnswer } = useCsatAnswer()
-const csatOpen = computed(() => csatAskOpen(getToday(), props.modelValue.school, props.modelValue.year))
+const csatOpen = computed(() => csatAskOpen(getToday(), props.modelValue.school, props.modelValue.year, hasCsatSteps(props.prep)))
 watch(csatOpen, (open) => { if (!open) csatAnswer.value = null })
 function pickCsat(a: Exclude<CsatAnswer, null>) { csatAnswer.value = csatAnswer.value === a ? null : a }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applySituation, collegeYearsOf, graduationEnd, remainingCourseWeeks, asksRelated, haveCandidates, isHad, haveRefOf, situationSentence, toHaeyo, trimFront,
-  pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave,
+  pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave, fitExamWeeks, riderKindOf, MOVED_REASON, TEACHING_REASON,
 } from '../lib/situation'
 import { buildPlanTemplates, buildSituationTemplate } from '../composables/usePlanTemplates'
 import type { JobPreparation, PrepItem, PrepProject } from '@/modules/encyclopedia/types/encyclopedia'
@@ -460,41 +460,155 @@ describe('학사 일정으로 남은 학년(정20-A)', () => {
   })
 })
 
-describe('넘치는 과정 중 걸음(정20-B)', () => {
-  it('4학년(남은 12주) — 국가시험 준비는 남은 12주로 줄고, 앞의 셋은 이유와 함께 빠진다', () => {
-    const r = run(profile({ school: 'college', year: 4, ...related }), DEC9)
-    expect(r.rows.map((x) => [x.project.id, x.project.weeks])).toEqual([['cp.degree-4y', 12], ['cp.license', 12], ['cp.hospital', 4], ['cp.resume', 3]])
+describe('넘치는 과정 중 걸음(정20-B → 2026-12-10 진로상담 3차 P1~P3)', () => {
+  const AUG20 = new Date(2026, 7, 20)   // 4학년 남은 27주
+  const four = (today = DEC9, restored?: Set<string>, edit?: (p: JobPreparation) => void) => {
+    const prep = nurse()
+    edit?.(prep)
+    return applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 4, ...related }), { today, restored })
+  }
+  // 넘침 규칙이 낸 바뀐 것만(입시 걸음·대학 과정 줄 빼고)
+  const riderChanges = (r: ReturnType<typeof four>) => r.changes.filter((c) => !c.ref.startsWith('cp.csat') && c.ref !== 'cp.apply' && c.ref !== 'cp.degree-4y')
+  // 전공 수업 걸음(ㄴ) 하나를 임상실습 앞에 넣은 모양
+  const withStudy = (weeks: number) => (prep: JobPreparation) => {
+    prep.projects['p.study'] = project('p.study', weeks, { type: 'edu', subtype: 'major', category: 'knowledge', method: 'book' })
+    const items = prep.paths[0]!.items
+    items.splice(items.findIndex((i) => i.ref === 'cp.bls'), 0, item('p.study', 3.9, { during: true }))
+  }
+
+  it('걸음 종류는 자료 칸으로 가른다', () => {
+    const k = (over: Partial<PrepProject>) => riderKindOf(project('x', 4, over))
+    expect(k({ type: 'cert', subtype: 'national-license' })).toBe('exam')
+    expect(k({ type: 'cert', subtype: 'national-license', method: 'required_course', period: true })).toBe('self')   // 보육교사 2급 과목 이수
+    expect(k({ type: 'edu', subtype: 'required-course', method: 'field_practice' })).toBe('practice')
+    expect(k({ type: 'activity', subtype: 'volunteer' })).toBe('practice')
+    expect(k({ type: 'edu', subtype: 'major', method: 'book' })).toBe('class')
+    expect(k({ type: 'edu', subtype: 'required-course', method: 'lecture' })).toBe('class')
+    expect(riderKindOf(project('cp.teaching-course', 66, { type: 'edu', subtype: 'required-course', method: 'school' }))).toBe('teaching')
+    expect(k({ type: 'edu', subtype: 'bootcamp', method: 'academy' })).toBe('academy')
+    expect(k({ type: 'skill', subtype: 'field', method: 'practice' })).toBe('self')
+    expect(k({ type: 'cert', subtype: 'language' })).toBe('self')
+    expect(k({ type: 'hiring', subtype: 'civil' })).toBe('self')
+  })
+
+  it('4학년(남은 12주) — 졸업 전엔 국가시험 준비(남은 12주)만, BLS·술기는 졸업 뒤로, 임상실습은 뺀다(평가 1번 예시)', () => {
+    const r = four()
+    expect(r.rows.map((x) => [x.project.id, x.project.weeks, x.during])).toEqual([
+      ['cp.degree-4y', 12, false], ['cp.license', 12, true], ['cp.bls', 1, false], ['p.skills', 3, false], ['cp.hospital', 4, false], ['cp.resume', 3, false],
+    ])
     expect(r.rows[1]!.project.name).toBe('cp.license(남은 12주)')
     expect(r.rows[1]!.project.phases.reduce((n, ph) => n + ph.weeks, 0)).toBe(12)
-    expect(r.changes.filter((c) => c.restorable).map((c) => [c.ref, c.reason])).toEqual([
-      ['cp.bls', '4학년이면 학교 과정에서 했을 걸음이에요'], ['p.clinical', '4학년이면 학교 과정에서 했을 걸음이에요'], ['p.skills', '4학년이면 학교 과정에서 했을 걸음이에요'],
+    expect(riderChanges(r).map((c) => [c.kind, c.ref, c.reason, !!c.restorable, !!c.fixYear])).toEqual([
+      ['move', 'cp.bls', MOVED_REASON, false, false],
+      ['cut', 'p.clinical', '4학년이면 학교 실습으로 했을 걸음이에요', false, true],
+      ['move', 'p.skills', MOVED_REASON, false, false],
+      ['shorten', 'cp.license', '졸업 전에 끝나게 앞부분을 줄였어요. 시험 날짜는 공고로 확인해요', false, false],
     ])
-    expect(r.changes.find((c) => c.ref === 'cp.license')).toMatchObject({ kind: 'shorten', reason: '졸업 전에 끝나게 앞부분을 줄였어요', fromWeeks: 16, toWeeks: 12, toLabel: '남은 12주' })
-    expect(r.weeks).toBe(12 + 4 + 3)
+    expect(r.changes.find((c) => c.ref === 'cp.license')).toMatchObject({ fromWeeks: 16, toWeeks: 12, toLabel: '남은 12주' })
+    expect(r.weeks).toBe(12 + 1 + 3 + 4 + 3)
   })
-  it('\'아직 안 했어요\'로 되돌리면 그 걸음이 다시 들어온다(체크된 줄로 남는다)', () => {
+
+  it('국시원이 치르는 시험이면 이유에 국시원 공고', () => {
+    const r = four(DEC9, undefined, (prep) => {
+      prep.projects['cp.license-written'] = { ...prep.projects['cp.license']!, id: 'cp.license-written' }
+      prep.paths[0]!.items.find((i) => i.ref === 'cp.license')!.ref = 'cp.license-written'
+    })
+    expect(r.changes.find((c) => c.kind === 'shorten' && c.ref === 'cp.license-written')!.reason).toBe('졸업 전에 끝나게 앞부분을 줄였어요. 시험 날짜는 국시원 공고로 확인해요')
+  })
+
+  it('8월의 4학년(남은 27주) — 자리가 있으면 스스로 하는 걸음은 과정 안에 남는다', () => {
+    const r = four(AUG20)
+    expect(r.rows.map((x) => [x.project.id, x.during])).toEqual([['cp.degree-4y', false], ['cp.bls', true], ['p.skills', true], ['cp.license', true], ['cp.hospital', false], ['cp.resume', false]])
+    expect(riderChanges(r).map((c) => [c.kind, c.ref])).toEqual([['cut', 'p.clinical']])
+  })
+
+  it('전공 수업 걸음(ㄴ)은 빼되 \'아직 안 했어요\'로 되돌린다 — 자리가 있으면 그 앞 남은 자리에, 없으면 졸업 뒤에', () => {
+    const cut = four(AUG20, undefined, withStudy(6))
+    expect(cut.changes.find((c) => c.ref === 'p.study')).toMatchObject({ kind: 'cut', reason: '4학년이면 전공 수업에서 배웠을 걸음이에요', restorable: true })
+    // 8월: 국가시험 16주 + 남은 11주 — 되돌린 6주가 자료 순서대로 들어가고 BLS·술기도 남는다
+    const back = four(AUG20, new Set(['p.study']), withStudy(6))
+    expect(back.rows.map((x) => [x.project.id, x.during])).toEqual([['cp.degree-4y', false], ['p.study', true], ['cp.bls', true], ['p.skills', true], ['cp.license', true], ['cp.hospital', false], ['cp.resume', false]])
+    expect(back.changes.find((c) => c.ref === 'p.study')).toMatchObject({ restorable: true, restored: true })
+    expect(back.changes.find((c) => c.ref === 'p.study')!.movedAfter).toBeUndefined()
+    // 12월: 자리가 없다 — 졸업 뒤에 놓이고 국가시험은 과정 끝 그대로(밀리지 않는다)
+    const dec = four(DEC9, new Set(['p.study']), withStudy(6))
+    expect(dec.rows.map((x) => [x.project.id, x.during])).toEqual([['cp.degree-4y', false], ['cp.license', true], ['p.study', false], ['cp.bls', false], ['p.skills', false], ['cp.hospital', false], ['cp.resume', false]])
+    expect(dec.changes.find((c) => c.ref === 'p.study')).toMatchObject({ restored: true, movedAfter: true })
+  })
+
+  it('학교 실습은 되돌리기 대신 학년 고치기(restored 를 넘겨도 다시 들어오지 않는다)', () => {
+    const r = four(DEC9, new Set(['p.clinical']))
+    expect(r.rows.some((x) => x.project.id === 'p.clinical')).toBe(false)
+    expect(r.changes.find((c) => c.ref === 'p.clinical')).toMatchObject({ fixYear: true })
+    expect(r.changes.find((c) => c.ref === 'p.clinical')!.restorable).toBeUndefined()
+  })
+
+  it('교직이수는 학교가 정한 때에 뽑는 과정 — 이유를 바꾸고 되돌리기를 두지 않는다', () => {
+    const r = four(DEC9, undefined, (prep) => {
+      prep.projects['cp.teaching-course'] = project('cp.teaching-course', 66, { type: 'edu', subtype: 'required-course', method: 'school', period: true })
+      const items = prep.paths[0]!.items
+      items.splice(items.findIndex((i) => i.ref === 'cp.bls'), 0, item('cp.teaching-course', 3.9, { during: true }))
+    })
+    const c = r.changes.find((x) => x.ref === 'cp.teaching-course')!
+    expect(c).toMatchObject({ kind: 'cut', reason: TEACHING_REASON })
+    expect(c.restorable).toBeUndefined()
+    expect(c.fixYear).toBeUndefined()
+  })
+
+  it('졸업 학년이 아니면 \'했을\'이 아니라 \'하는\'(3학년 12월, 교직이수 66주가 넘침)', () => {
     const prep = nurse()
-    const r = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 4, ...related }), { today: DEC9, restored: new Set(['p.clinical']) })
-    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.degree-4y', 'p.clinical', 'cp.license', 'cp.hospital', 'cp.resume'])
-    expect(r.rows[1]!.during).toBe(true)
-    expect(r.changes.find((c) => c.ref === 'p.clinical')).toMatchObject({ restorable: true, restored: true })
+    prep.projects['p.practice2'] = project('p.practice2', 40, { type: 'edu', subtype: 'required-course', method: 'field_practice' })
+    const items = prep.paths[0]!.items
+    items.splice(items.findIndex((i) => i.ref === 'cp.bls'), 0, item('p.practice2', 3.9, { during: true }))
+    const r = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 3, ...related }), { today: DEC9 })
+    expect(r.changes.find((c) => c.ref === 'p.practice2')).toMatchObject({ kind: 'cut', reason: '학교 실습으로 하는 걸음이에요', fixYear: true })
   })
-  it('학교가 하는 걸음이 처음으로 넘치면 줄이지 않고 뺀다', () => {
-    const prep = nurse()
-    prep.paths[0]!.items = prep.paths[0]!.items.filter((i) => i.ref !== 'cp.license')   // 맨 뒤가 임상실습(학교 일)
-    const r = applySituation(prep, prep.paths[0]!, profile({ school: 'college', year: 4, ...related }), { today: DEC9 })
-    // 남은 12주: 기본간호술 3주가 들어가고(9주 남음), 임상실습 25주는 학교 일이라 뺀다 — 그 앞 BLS도 뺀다
-    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.degree-4y', 'p.skills', 'cp.hospital', 'cp.resume'])
-    expect(r.changes.filter((c) => c.restorable).map((c) => c.ref)).toEqual(['cp.bls', 'p.clinical'])
+
+  it('졸업 뒤로 옮긴 걸음 뒤의 스스로 하는 걸음은 함께 뒤로(순서 지키기) — 로스쿨 모양', () => {
+    // 토익 8 · LEET 12 · 지원 4(모두 스스로 하는 걸음), 남은 12주
+    const r = four(DEC9, undefined, (prep) => {
+      prep.projects['p.leet'] = project('p.leet', 12, { type: 'hiring', subtype: 'civil' })
+      prep.projects['p.apply'] = project('p.apply', 4, { type: 'hiring', subtype: 'interview' })
+      prep.projects['cp.toeic8'] = project('cp.toeic8', 8, { type: 'cert', subtype: 'language' })
+      const p0 = prep.paths[0]!
+      const at = p0.items.findIndex((i) => i.ref === 'cp.bls')
+      p0.items = [...p0.items.slice(0, at), item('cp.toeic8', 4, { during: true }), item('p.leet', 4.1, { during: true }), item('p.apply', 4.2, { during: true }), ...p0.items.slice(p0.items.findIndex((i) => i.ref === 'cp.hospital'))]
+    })
+    expect(r.rows.map((x) => [x.project.id, x.project.weeks, x.during])).toEqual([
+      ['cp.degree-4y', 12, false], ['cp.toeic8', 8, true], ['p.leet', 12, false], ['p.apply', 4, false], ['cp.hospital', 4, false], ['cp.resume', 3, false],
+    ])
+    expect(r.changes.filter((c) => c.kind === 'move').map((c) => c.ref)).toEqual(['p.leet', 'p.apply'])   // 지원 준비는 줄여 넣지 않는다
   })
+
+  it('면허 국가시험 필기·실기 — 둘 다 졸업 전에, 긴 시험부터 줄인다', () => {
+    expect(fitExamWeeks([4, 16], 12)).toEqual([4, 8])
+    expect(fitExamWeeks([4, 16], 7)).toEqual([3, 4])
+    expect(fitExamWeeks([4, 16], 6)).toEqual([3, 3])
+    expect(fitExamWeeks([4, 16], 30)).toEqual([4, 16])
+    expect(fitExamWeeks([4, 16], 2)).toEqual([1, 1])
+    expect(fitExamWeeks([4, 16], 1)).toEqual([1, 1])   // 1주씩도 다 들어가지 않는다(2월 마지막 주) — 1주씩
+    for (let R = 2; R <= 25; R++) {
+      const w = fitExamWeeks([4, 16], R)
+      expect(w.reduce((n, x) => n + x, 0)).toBe(Math.min(R, 20))
+      expect(Math.min(...w)).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it('학교가 하는 걸음이 넘치면 줄이지 않고 뺀다 — 그 앞의 스스로 하는 걸음은 자리가 있으면 남는다', () => {
+    const r = four(DEC9, undefined, (prep) => { prep.paths[0]!.items = prep.paths[0]!.items.filter((i) => i.ref !== 'cp.license') })
+    // 남은 12주: 임상실습 25주는 학교 일이라 뺀다 — BLS 1주·술기 3주는 남는다
+    expect(r.rows.map((x) => [x.project.id, x.during])).toEqual([['cp.degree-4y', false], ['cp.bls', true], ['p.skills', true], ['cp.hospital', false], ['cp.resume', false]])
+    expect(riderChanges(r).map((c) => c.ref)).toEqual(['p.clinical'])
+  })
+
   it('딸린 걸음이 남은 과정에 들어가면(W ≤ R) 바뀌는 것이 없다', () => {
     const r = run(profile({ school: 'college', year: 2, ...related }), DEC9)
     expect(r.rows.map((x) => x.project.id)).toEqual(['cp.degree-4y', 'cp.bls', 'p.clinical', 'p.skills', 'cp.license', 'cp.hospital', 'cp.resume'])
-    expect(r.changes.some((c) => c.restorable)).toBe(false)
+    expect(r.changes.some((c) => c.restorable || c.kind === 'move' || c.fixYear)).toBe(false)
   })
   it('고등학생·졸업자는 넘침 규칙 밖(지금과 같다)', () => {
     expect(run(profile({ school: 'high' }), DEC9).changes).toEqual([])
-    expect(run(profile({ school: 'college_grad', ...related }), DEC9).changes.some((c) => c.restorable)).toBe(false)
+    expect(run(profile({ school: 'college_grad', ...related }), DEC9).changes.some((c) => c.restorable || c.kind === 'move')).toBe(false)
   })
 })
 

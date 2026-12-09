@@ -85,7 +85,7 @@
         <button type="button" class="cd-tpl__card-head" :aria-expanded="isOpen(t)" @click="toggle(t)">
           <span class="cd-tpl__badge-row">
             <span class="cd-tpl__badge" :class="`cd-tpl__badge--${t.stage}`">{{ t.stageLabel }}</span>
-            <span class="cd-tpl__who">{{ t.who }}</span>
+            <span class="cd-tpl__who">{{ whoOf(t) }}</span>
           </span>
           <span class="cd-tpl__name">{{ t.name }}</span>
           <!-- 기간은 진로백과 준비과정 탭과 같은 두 칸(2026-11-17, 정할 것 2·3 시안 화면 2) — 스스로 준비 · 과정. 큰 시험이 있으면 스스로 준비를 두 끝(하루 8시간 ~ 3시간)으로 -->
@@ -110,11 +110,14 @@
               <i>{{ KIND_WORD[c.kind] }}</i>
               <span>
                 {{ c.label }}<small>{{ c.reason }}<template v-if="c.yearAssumed"> · <button type="button" class="cd-tpl__changed-link" @click="router.push('/career-design/situation')">학년 적기 ›</button></template></small>
-                <!-- 넘쳐서 뺀 과정 중 걸음 — '아직 안 했어요'로 되돌린다(여럿 고르니 네모 체크, 화면 안에서만 기억 — 2026-12-09 정20-B) -->
+                <!-- 넘쳐서 뺀 학교 실습 — 되돌리기 대신 학년 고치기(아직 안 했다면 졸업 시기가 다르다 — 2026-12-10 정할 것 39) -->
+                <button v-if="c.fixYear" type="button" class="cd-tpl__changed-link cd-tpl__changed-line" @click="router.push('/career-design/situation')">졸업 시기가 다르면 학년을 고쳐 주세요 ›</button>
+                <!-- 넘쳐서 뺀 전공 수업 걸음 — '아직 안 했어요'로 되돌린다(여럿 고르니 네모 체크, 화면 안에서만 기억 — 2026-12-09 정20-B) -->
                 <label v-for="r in c.restorable" :key="r.ref" class="cd-tpl__undo">
                   <input type="checkbox" :checked="r.restored" @change="toggleRestore(r.ref)" />
                   <span>{{ r.name }} — 아직 안 했어요</span>
                 </label>
+                <small v-if="c.movedAfter">되돌린 걸음은 졸업 뒤에 놓였어요</small>
               </span>
             </div>
           </div>
@@ -180,7 +183,7 @@
           </div>
 
           <!-- 시작하면 첫 4주 오늘 할 일(2026-12-09 정20-E) — 시작 버튼 바로 위. 속도 화면과 같은 배치 함수로 센다 -->
-          <FirstWeeksBox :projects="t.projects" :start-date="startKey" :hours="previewHours(t)" :age="auth.user?.age" />
+          <FirstWeeksBox :projects="t.projects" :start-date="startKey" :hours="previewHours(t)" :age="auth.user?.age" :csat-rest="t.stage === 'mine' && csatTaken" />
           <button type="button" class="cd-tpl__start" @click="startFrom(t)">이 템플릿으로 시작하기</button>
         </div>
       </article>
@@ -216,7 +219,7 @@ import PeriodTag from '../components/PeriodTag.vue'
 import { useCareerDesign } from '../composables/useCareerDesign'
 import { loadLibraryPlan } from '../composables/useHelperExamples'
 import { buildPlanTemplates, buildSituationTemplate, type HaveTarget, type PlanTemplate } from '../composables/usePlanTemplates'
-import { sameHave, withoutHave } from '../lib/situation'
+import { sameHave, withoutHave, type SituationChange } from '../lib/situation'
 import { hasAnything, schoolSummary, useCareerProfile } from '../composables/useCareerProfile'
 import { toDateKey } from '../composables/usePlanTimeline'
 import { formatWeeks, hasGateway, josaIGa, realityHead } from '@/modules/encyclopedia/lib/preparation'
@@ -232,7 +235,7 @@ import { useAuthStore } from '@/shared/stores/auth'
 import { DEFAULT_PACE_HOURS, PACES, paceFromSituation } from '../composables/usePlanPace'
 import { isExam } from '../lib/examPace'
 import { useCsatAnswer } from '../composables/useCsatAnswer'
-import { csatAskOpen } from '../lib/csat'
+import { csatAskOpen, hasCsatSteps } from '../lib/csat'
 import AppIcon from '@/shared/components/AppIcon.vue'
 
 const router = useRouter()
@@ -350,7 +353,7 @@ const situationOn = computed(() => route.query.situation !== 'skip' && hasAnythi
 const restored = ref<Set<string>>(new Set())
 // 고3이 올해 수능을 봤다(정20-F) — 내 진로상황 화면에서 고른 답(저장하지 않음, 메모리). 물음이 열리는 사람·때일 때만 쓴다
 const { csatAnswer } = useCsatAnswer()
-const csatTaken = computed(() => csatAnswer.value === 'took' && csatAskOpen(getToday(), careerProfile.value?.school, careerProfile.value?.year))
+const csatTaken = computed(() => csatAnswer.value === 'took' && csatAskOpen(getToday(), careerProfile.value?.school, careerProfile.value?.year, hasCsatSteps(prep.value)))
 function toggleRestore(ref: string) {
   const next = new Set(restored.value)
   if (next.has(ref)) next.delete(ref)
@@ -371,23 +374,29 @@ const situationLine = computed(() => {
 })
 // 같은 이유로 뺀 것은 한 줄로 — "수능 개념 다지기 외 3개 · 관련 학과에 다니고 있어요"
 // 넘쳐서 뺀 과정 중 걸음(정20-B)은 걸음마다 '아직 안 했어요' 체크가 붙는다 — 되돌린 걸음도 체크된 채 이 줄에 남는다
-const KIND_WORD = { cut: '뺌', shorten: '줄임', count: '셈' } as const
-interface ChangeGroup { kind: 'cut' | 'shorten' | 'count'; label: string; reason: string; yearAssumed: boolean; restorable: { ref: string; name: string; restored: boolean }[] }
+// 2026-12-10 P3 — 졸업 전에 다 들어가지 않은 스스로 하는 걸음은 '옮김'(졸업 뒤로). 학교 실습은 학년 고치기 줄, 되돌린 걸음이 졸업 뒤에 놓이면 한 줄
+const KIND_WORD = { cut: '뺌', shorten: '줄임', move: '옮김', count: '셈' } as const
+interface ChangeGroup {
+  kind: SituationChange['kind']; label: string; reason: string; yearAssumed: boolean; fixYear: boolean; movedAfter: boolean
+  restorable: { ref: string; name: string; restored: boolean }[]
+}
 function groupChanges(t: PlanTemplate): ChangeGroup[] {
   const out: (ChangeGroup & { names: string[] })[] = []
   for (const c of t.changes ?? []) {
-    if (c.kind !== 'cut') {
+    if (c.kind === 'shorten' || c.kind === 'count') {
       const label = c.kind === 'count' ? c.name : `${c.name} → ${c.toLabel ?? `남은 ${formatWeeks(c.toWeeks ?? 0)}`}`
-      out.push({ kind: c.kind, label, reason: c.reason, yearAssumed: !!c.yearAssumed, restorable: [], names: [] })
+      out.push({ kind: c.kind, label, reason: c.reason, yearAssumed: !!c.yearAssumed, fixYear: false, movedAfter: false, restorable: [], names: [] })
       continue
     }
-    const g = out.find((x) => x.kind === 'cut' && x.reason === c.reason)
+    const g = out.find((x) => x.kind === c.kind && x.reason === c.reason)
     const r = c.restorable ? [{ ref: c.ref, name: c.name, restored: !!c.restored }] : []
-    if (g) { g.names.push(c.name); g.restorable.push(...r) }
-    else out.push({ kind: 'cut', label: '', reason: c.reason, yearAssumed: false, restorable: r, names: [c.name] })
+    if (g) { g.names.push(c.name); g.restorable.push(...r); g.fixYear ||= !!c.fixYear; g.movedAfter ||= !!c.movedAfter }
+    else out.push({ kind: c.kind, label: '', reason: c.reason, yearAssumed: false, fixYear: !!c.fixYear, movedAfter: !!c.movedAfter, restorable: r, names: [c.name] })
   }
-  return out.map((g) => ({ ...g, label: g.kind !== 'cut' ? g.label : g.names.length > 2 ? `${g.names[0]} 외 ${g.names.length - 1}개` : g.names.join(' · ') }))
+  return out.map((g) => ({ ...g, label: g.kind === 'shorten' || g.kind === 'count' ? g.label : g.names.length > 2 ? `${g.names[0]} 외 ${g.names.length - 1}개` : g.names.join(' · ') }))
 }
+// 카드 머리의 '누구를 위한 플랜' — 내 진로상황 없이(건너뛰기·적지 않음) 보는 비전공 플랜은 '없다'고 단정하지 않는다(진로상담 3차 6번)
+const whoOf = (t: PlanTemplate) => (!situationOn.value && t.stage === 'nonmajor' ? '내 진로상황을 적지 않아 처음부터 전부 보여 드려요' : t.who)
 
 // 첫 4주 미리 보기의 속도 — 속도 화면이 미리 고를 속도와 같게(큰 시험이 든 계획은 내 진로상황에서, 없으면 '꾸준히')
 const auth = useAuthStore()
@@ -539,6 +548,8 @@ function startFrom(t: PlanTemplate) {
     small { display: block; font-size: 11.5px; color: #9A7A2A; }
   }
   &__changed-link { padding: 6px 2px; margin: -6px 0; border: 0; background: none; font: inherit; font-weight: 700; color: #1D6FD8; cursor: pointer; }
+  // 학년 고치기 한 줄 — 이유 아래 따로(누르는 자리 36px)
+  &__changed-line { display: block; min-height: 36px; margin: 0; padding: 0; text-align: left; font-size: 12px; word-break: keep-all; }
   &__undo {
     display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 2px; font-size: 12px; font-weight: 700; color: #5C4500; cursor: pointer;
     input { width: 16px; height: 16px; margin: 0; accent-color: #8A5A00; flex: none; }

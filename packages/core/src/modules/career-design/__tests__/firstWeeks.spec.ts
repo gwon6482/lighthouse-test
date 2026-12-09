@@ -29,11 +29,12 @@ describe('첫 4주 미리 보기(정20-E)', () => {
     expect(pv.next).toBe('과정 중에 하는 cp.bls 외 3개는 2027년 4월부터 놓여요.')
   })
 
-  it('4학년 — 과정과 남은 12주로 줄인 국가시험 준비, 다음 걸음은 2027년 3월', () => {
+  it('4학년 — 과정과 남은 12주로 줄인 국가시험 준비, 다음 걸음은 졸업 뒤로 옮긴 BLS(2027년 3월)', () => {
     const t = tpl({ school: 'college', year: 4, ...related })
     const pv = firstWeeksPreview(t.projects, { startDate: START, hours: 8 })
     expect(pv.rows.map((r) => [r.from, r.to, r.projectId.includes('license')])).toEqual([[1, 4, false], [1, 4, true]])
-    expect(pv.next).toBe('cp.hospital는 2027년 3월부터 놓여요.')
+    // 졸업 뒤로 옮긴 걸음은 과정 밖이라 '과정 중에 하는'을 붙이지 않는다(평가 2-3)
+    expect(pv.next).toBe('cp.bls는 2027년 3월부터 놓여요.')
   })
 
   it('내 진로상황을 건너뛴 사람(비전공 플랜) — 수능부터', () => {

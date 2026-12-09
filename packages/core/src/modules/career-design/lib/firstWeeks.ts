@@ -9,11 +9,12 @@
 //    이 시간이 학교 수업을 포함한 뜻인지는 자료 의도를 확인하지 못해 '놓여요'까지만 쓴다.
 import type { DayOfWeek, Project } from '../types/career-design'
 import { buildTimeline, examAgeOptions, pacedProjects } from '../composables/usePlanPace'
-import { duringOwners, parseDateKey, projectHoursPerWeek, projectsActiveInWeek, projectStartWeek, weekDateRange, type WeekStart } from '../composables/usePlanTimeline'
+import { duringOwners, parseDateKey, projectEndWeek, projectHoursPerWeek, projectsActiveInWeek, projectStartWeek, weekDateRange, type WeekStart } from '../composables/usePlanTimeline'
 import { budgetHours, withRoutineLoad } from './routine'
 import { syncApplyItem } from './examDate'
 import { isExam } from './examPace'
 import { josa } from './situation'
+import { restLine } from './csat'
 
 const DOW: DayOfWeek[] = ['일', '월', '화', '수', '목', '금', '토']
 /** 그 날짜의 요일 — 빠른 길·미리 보기의 '한 주 시작 요일' 기본값(시작한 요일) */
@@ -37,10 +38,11 @@ const stripStep = (t: string) => t.replace(/\s*\(\d+\/\d+\)$/, '').trim()
 
 /**
  * 첫 N주(기본 4주) 오늘 할 일. projects 는 예시 계획 카드의 프로젝트(해 나갈 순서). age 는 응시 나이 규칙(속도 화면과 같게)
+ * csatRest — 수능을 본 고3·졸업생의 계획(대학 과정이 3월 1일 날짜 걸음) — 다음 걸음 줄을 '대학 과정은 ○년 3월부터…'로
  */
 export function firstWeeksPreview(
   projects: Project[],
-  o: { startDate: string; hours: number; reviewDay?: WeekStart; age?: number | null; weeks?: number },
+  o: { startDate: string; hours: number; reviewDay?: WeekStart; age?: number | null; weeks?: number; csatRest?: boolean },
 ): FirstWeeksPreview {
   const N = o.weeks ?? 4
   const reviewDay = o.reviewDay ?? weekdayOf(o.startDate)
@@ -70,12 +72,23 @@ export function firstWeeksPreview(
   const first = later[0]
   if (first) {
     const owners = duringOwners(paced)
-    const owner = owners.get(first.p.id)
-    const group = owner ? later.filter((x) => owners.get(x.p.id)?.id === owner.id) : [first]
+    // 과정 밖으로 나간 딸린 걸음(1주씩도 다 들어가지 않은 국가시험 등)에는 '과정 중에 하는'을 붙이지 않는다(평가 2-3)
+    const ownerOf = (p: Project) => {
+      const o = owners.get(p.id)
+      const os = o ? projectStartWeek(timeline, o.id) : undefined
+      return o && os != null && (projectStartWeek(timeline, p.id) ?? Infinity) <= projectEndWeek(os, o) ? o : undefined
+    }
+    const owner = ownerOf(first.p)
+    const group = owner ? later.filter((x) => ownerOf(x.p)?.id === owner.id) : [first]
     const label = group.length > 1 ? `${first.p.name} 외 ${group.length - 1}개` : first.p.name
     const start = weekDateRange(o.startDate, first.s, reviewDay)?.start
     const d = start ? parseDateKey(start) : null
     if (d) next = `${owner ? '과정 중에 하는 ' : ''}${josa(label, '은', '는')} ${d.getFullYear()}년 ${d.getMonth() + 1}월부터 놓여요.`
+  }
+  // 수능을 본 고3·졸업생(2026-12-10) — 원서 걸음 뒤 3월까지는 비워 둔다. 날짜로 고정한 대학 과정이 뒤에 오면 그 한 줄로 바꾼다
+  if (o.csatRest) {
+    const course = paced.find((p) => p.course && p.dateStart && p.dateStart > o.startDate)
+    if (course?.dateStart) next = restLine(course.dateStart)
   }
   return { rows, next }
 }

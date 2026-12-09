@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildSituationTemplate } from '../composables/usePlanTemplates'
-import { collegeYearsOf } from '../lib/situation'
-import { CSAT_REFS } from '../lib/csat'
+import { collegeYearsOf, riderKindOf, TEACHING_REASON, type SituationChange } from '../lib/situation'
+import { CSAT_REFS, applyWeeksLeft } from '../lib/csat'
 import { buildTimeline, pacedProjects } from '../composables/usePlanPace'
-import { duringOwners, projectEndWeek, projectWeeks } from '../composables/usePlanTimeline'
+import { duringOwners, parseDateKey, projectEndWeek, projectWeeks, weekOfDate } from '../composables/usePlanTimeline'
 import { syncApplyItem } from '../lib/examDate'
 import { budgetHours, withRoutineLoad } from '../lib/routine'
 import { weekdayOf } from '../lib/firstWeeks'
@@ -62,6 +62,16 @@ function broken(projects: Project[], st: Map<string, number>, restoredAny: boole
   return out
 }
 
+const isRiderChange = (c: SituationChange) => c.kind === 'move' || !!c.restorable || !!c.fixYear || c.reason === TEACHING_REASON || (c.kind === 'shorten' && !!c.toLabel?.startsWith('남은 '))
+const describeChange = (c: SituationChange) => `${c.kind === 'move' ? '옮김' : c.kind === 'shorten' ? `줄임(${c.toLabel})` : c.restored ? (c.movedAfter ? '되돌림→졸업 뒤' : '되돌림') : '뺌'} ${c.name}`
+// 그 갈래의 학부 과정 연수(졸업 학년)
+const maxYearOf = (prep: JobPreparation, track: string | null) => {
+  const path = prep.paths.find((p) => p.track === track) ?? prep.paths[0]!
+  let y = 0
+  for (const i of path.items) { const p = prep.projects[i.ref]; if (p?.course && !i.optional && !i.major && !p.replacesCollege) y = Math.max(y, Math.round(p.weeks / 52)) }
+  return y || 4
+}
+
 describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () => {
   it('30개 계획 × 갈래 × 학년 × 시작일 × 속도', () => {
     const dump = JSON.parse(fs.readFileSync(DUMP!, 'utf8')) as Record<string, JobPreparation>
@@ -72,6 +82,8 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
     const otherPlans = new Set<string>()
     const dataOrder = new Set<string>()
     const longCourse = new Set<string>()
+    const notLastYear = new Set<string>()   // 졸업 학년이 아닌데 넘침이 생긴 경우(이유 글이 '하는'으로)
+    const kindCount = { practice: 0, class: 0, teaching: 0, move: 0, examShorten: 0 }
     let highRuns = 0
     for (const [code, prep] of Object.entries(dump)) {
       const shortenable = prep.paths.some((path) => path.items.some((i) => {
@@ -97,10 +109,21 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
             longCourse.add(`${prep.plan.jobCode} ${prep.plan.displayName} ${year}학년: ${c?.toLabel ?? '줄이지 않음'}`)
           }
           const restorable = (t.changes ?? []).filter((c) => c.restorable).map((c) => c.ref)
-          if (restorable.length) {
-            const k = `${prep.plan.jobCode} ${prep.plan.displayName}`
+          // 넘침 규칙이 바꾼 것(2026-12-10 P1~P3) — 뺌(이유별)·옮김·국가시험 줄임
+          const riderChanges = (t.changes ?? []).filter(isRiderChange)
+          if (riderChanges.length) {
+            const k = `${prep.plan.jobCode} ${prep.plan.displayName}${tracks.length > 1 ? ` · ${track}` : ''}`
             if (!overflow.has(k)) overflow.set(k, new Set())
-            overflow.get(k)!.add(`${year}학년 · ${keyOf(today)} · ${(t.changes ?? []).filter((c) => c.restorable).map((c) => c.name).join('·')}`)
+            overflow.get(k)!.add(`${year}학년${year >= maxYearOf(prep, track) ? '(졸업 학년)' : ''} · ${keyOf(today)} · ${riderChanges.map(describeChange).join(' / ')}`)
+            if (year < maxYearOf(prep, track)) notLastYear.add(`${k} ${year}학년 ${keyOf(today)}`)
+            for (const c of riderChanges) kindCount[c.kind === 'move' ? 'move' : c.kind === 'shorten' ? 'examShorten' : c.reason === TEACHING_REASON ? 'teaching' : c.fixYear ? 'practice' : 'class']++
+          }
+          // P2 — 면허 국가시험은 빠지지 않는다(이미 해 둔 것 없음)
+          const path = prep.paths.find((p) => p.track === track) ?? prep.paths[0]!
+          for (const i of path.items) {
+            const p = prep.projects[i.ref]
+            if (!p || !i.during || i.optional || riderKindOf(p) !== 'exam') continue
+            if (!t.projects.some((q) => q.name.startsWith(p.name))) fails.push(`${code} ${track} ${year}학년 ${keyOf(today)}: P2 국가시험이 빠짐 ${p.name}`)
           }
           const variants: { projects: Project[]; restored: boolean }[] = [{ projects: t.projects, restored: false }]
           if (restorable.length) variants.push({ projects: buildSituationTemplate(prep, track, prof, { today, restored: new Set(restorable) })!.projects, restored: true })
@@ -148,9 +171,44 @@ describe.skipIf(!DUMP)('실제 자료 전수 — 재학생 계산(정20)', () =>
         highRuns++
       }
     }
+    // 수능을 본 고3·졸업생(2026-12-10) — 12-10 · 1-15 · 2-27에 들어온 사람. 대학 과정은 2027-03-01 주에, 원서 걸음은 2월 말 안에, 그 사이는 빈 주
+    let csatRuns = 0
+    const csatNoCourse = new Set<string>()   // 그 갈래에 수능 걸음이 없다(계획 안 다른 갈래에만 있음)
+    const csatLaterStart = new Set<string>()  // 앞 걸음 때문에 3월 1일보다 뒤에 시작
+    const csatApplyLate = new Set<string>()   // 앞 걸음에 밀려 원서 걸음이 2월 말 주를 넘김
+    const csatApply: Record<string, string> = {}
+    for (const [code, prep] of Object.entries(dump)) {
+      const hasCsat = prep.paths.some((path) => path.items.some((i) => (CSAT_REFS as readonly string[]).includes(i.ref)))
+      if (!hasCsat) continue
+      const tracks = prep.tracks.length ? prep.tracks.map((t) => t.id) : [null]
+      for (const track of tracks) for (const who of ['high', 'hs_grad'] as const) for (const today of [new Date(2026, 11, 10), new Date(2027, 0, 15), new Date(2027, 1, 27)]) for (const h of [8, 16]) {
+        const prof: CareerProfile = { school: who, ...(who === 'high' ? { year: 3 } : {}), relatedJobs: [], has: [], records: [] }
+        const t = buildSituationTemplate(prep, track, prof, { today, csatTaken: true })
+        if (!t) continue
+        const start = keyOf(today)
+        const where = `${code} ${track} ${who} ${start} 주${h}시간`
+        const course = t.projects.find((p) => p.course && p.dateStart)
+        if (!course) { csatNoCourse.add(`${code} ${prep.plan.displayName} ${track ?? ''}`); continue }
+        if (course.dateStart! < '2027-03-01') fails.push(`${where}: 대학 과정 시작 ${course.dateStart}`)
+        const st = place(t.projects, start, h)
+        const cw = weekOfDate(start, parseDateKey(course.dateStart!)!, weekdayOf(start))!
+        if (course.dateStart !== '2027-03-01') csatLaterStart.add(`${code} ${prep.plan.displayName} ${track ?? ''} ${start}: ${course.dateStart}`)
+        if (st.get(course.id) !== cw) fails.push(`${where}: 대학 과정이 ${st.get(course.id)}주차(3월 1일 주는 ${cw})`)
+        const apply = t.projects.find((p) => p.name.startsWith('대학 원서'))
+        csatApply[`${who} ${start}`] = apply ? `${apply.name} ${projectWeeks(apply)}주` : '뺌'
+        // 원서 걸음 — 오늘~2월 말일(두 날 포함)을 7로 나눈 주 수 이하 · 2월 28일이 든 주 안에 끝난다(앞 걸음이 있으면 밀릴 수 있다 — 따로 센다)
+        if (apply && projectWeeks(apply) > applyWeeksLeft(today)) fails.push(`${where}: 원서 걸음 ${projectWeeks(apply)}주`)
+        if (apply && projectEndWeek(st.get(apply.id)!, apply) > weekOfDate(start, parseDateKey('2027-02-28')!, weekdayOf(start))!) csatApplyLate.add(`${where}: ${st.get(apply.id)}주차부터 ${projectWeeks(apply)}주`)
+        if (!apply && applyWeeksLeft(today) >= 1) fails.push(`${where}: 원서 걸음이 빠짐`)
+        const b = broken(t.projects, st, true).filter((x) => !x.startsWith('I3') && !x.startsWith('자료 순서'))
+        if (b.length) fails.push(`${where}: ${b.join(', ')}`)
+        csatRuns++
+      }
+    }
     if (REPORT) {
       fs.writeFileSync(REPORT, JSON.stringify({
         plans: plans.size, jobs: jobs.size, runs, otherPlans: otherPlans.size, otherRuns: others, highRuns, fails, dataOrder: [...dataOrder], longCourse: [...longCourse],
+        notLastYear: [...notLastYear], kindCount, csatRuns, csatNoCourse: [...csatNoCourse], csatLaterStart: [...csatLaterStart], csatApplyLate: [...csatApplyLate], csatApply,
         overflow: [...overflow].map(([k, v]) => ({ plan: k, cases: [...v] })),
       }, null, 1))
     }

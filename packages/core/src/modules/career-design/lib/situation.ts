@@ -4,7 +4,8 @@
 // 규칙(시안 https://claude.ai/artifact/RQWGF4cLM9nSZQsNWQ5oED 의 '답에 따라 계획이 바뀌는 규칙'):
 //   · 중·고등학생·고등학교 졸업      바뀌는 것 없음
 //   · 대학생 + 관련 학과             입시(수능·원서) 빼기 · 대학 과정을 졸업까지 남은 기간만큼(학사 일정 — 3월~이듬해 2월, 2026-12-09 정20-A)
-//                                    · 넘치는 과정 중 걸음은 끝에 붙여 앞에서 빼거나 줄이기(정20-B) · 전공 과목에서 배우는 걸음 빼기
+//                                    · 넘치는 과정 중 걸음(정20-B · 2026-12-10 P1~P3 — fitRiders): 학교가 하는 걸음만 빼고, 면허 국가시험은
+//                                      졸업 전에(넘치면 줄여서), 그 밖의 스스로 하는 걸음은 졸업 뒤로 · 전공 과목에서 배우는 걸음 빼기
 //   · 대학 졸업 + 관련 학과          위에 더해 대학 과정과, 그 과정 중에 학교에서 하는 걸음(실습·교직이수·교육봉사 등) 빼기
 //                                    — 시험·자격·지원 준비와 실무 연습은 남긴다(이미 붙었으면 '이미 해 둔 것'으로 뺀다)
 //   · 다른 학과                      바뀌는 것 없음(수능 걸음의 '편입·학사편입' 안내가 보인다)
@@ -18,7 +19,7 @@ import type { JobPreparation, PrepItem, PrepPath, PrepPhase, PrepProject } from 
 import { sumWeeks } from '@/modules/encyclopedia/lib/preparation'
 import type { CareerProfile } from '../types/career-design'
 import { atCollege } from '../composables/useCareerProfile'
-import { CSAT_REFS } from './csat'
+import { APPLY_DONE_REASON, APPLY_SHORT_REASON, CSAT_APPLY_REF, CSAT_REFS, applyWeeksLeft, nextMarchFirst } from './csat'
 
 /** 이미 해 뒀을 수 있는 걸음 — 자격·면허·어학(유형 cert)과 근무 경험. 학교·수련 과정은 학교 질문으로 다룬다 */
 export const canHave = (p: PrepProject) =>
@@ -227,6 +228,7 @@ export function remainingCourseWeeks(today: Date, courseWeeks: number, year: num
   const days = Math.round((graduationEnd(today, totalYears, y).getTime() - dayOnly(today).getTime()) / DAY_MS)
   return Math.max(1, Math.min(old, courseWeeks, Math.round(days / 7)))
 }
+const dateKeyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const untilLabel = (end: Date) => `${end.getFullYear()}년 ${end.getMonth() + 1}월까지`
 // 학사 일정으로 줄인 과정 — 이름은 '(○○○○년 2월까지)'(64주를 '남은 1년'으로 적으면 짧게 읽힌다 — 시안 2판 '내가 정한 것')
 function shortenedTo(p: PrepProject, weeks: number, end: Date): PrepProject {
@@ -235,18 +237,20 @@ function shortenedTo(p: PrepProject, weeks: number, end: Date): PrepProject {
   const name = /\(\d+년\)$/.test(p.name) ? p.name.replace(/\(\d+년\)$/, `(${until})`) : `${p.name}(${until})`
   return { ...p, name, weeks, phases: trimFront(p.phases, p.weeks - weeks) }
 }
-// 넘쳐서 남은 자리만큼 줄인 스스로 하는 걸음 — 앞부분을 뺀다(지나간 것을 앞에서 빼는 trimFront 와 같은 원리)
+// 넘쳐서 남은 자리만큼 줄인 면허 국가시험 걸음 — 앞부분을 뺀다(지나간 것을 앞에서 빼는 trimFront 와 같은 원리)
 function shortenedWeeks(p: PrepProject, weeks: number): PrepProject {
   return { ...p, name: `${p.name}(남은 ${weeks}주)`, weeks, phases: trimFront(p.phases, p.weeks - weeks) }
 }
 
 /**
- * 바뀐 것 한 줄. kind — cut 뺌 · shorten 줄임 · count 셈(줄이지는 않았지만 어떻게 셌는지 — 학년을 적지 않았을 때)
+ * 바뀐 것 한 줄. kind — cut 뺌 · shorten 줄임 · move 졸업 뒤로 옮김 · count 셈(줄이지는 않았지만 어떻게 셌는지 — 학년을 적지 않았을 때)
  * toLabel: 바뀐 뒤 꼴('2028년 2월까지(64주)'). 없으면 화면이 '남은 ○주'로 적는다
- * restorable: 넘쳐서 뺀 과정 중 걸음 — '아직 안 했어요'로 되돌릴 수 있다. restored 면 되돌려 계획에 다시 들어갔다
+ * restorable: 넘쳐서 뺀 전공 수업 걸음 — '아직 안 했어요'로 되돌릴 수 있다. restored 면 되돌려 계획에 다시 들어갔다
+ *   (movedAfter 면 과정 안에 자리가 없어 졸업 뒤에 놓였다)
+ * fixYear: 넘쳐서 뺀 학교 실습 — 되돌리기 대신 '학년을 고쳐 주세요'(아직 안 했다면 졸업 시기가 다르다 — 2026-12-10 정할 것 39)
  */
 export interface SituationChange {
-  kind: 'cut' | 'shorten' | 'count'
+  kind: 'cut' | 'shorten' | 'move' | 'count'
   ref: string
   name: string
   reason: string
@@ -256,6 +260,8 @@ export interface SituationChange {
   yearAssumed?: boolean
   restorable?: boolean
   restored?: boolean
+  movedAfter?: boolean
+  fixYear?: boolean
 }
 export interface SituationRow { item: PrepItem; project: PrepProject; during: boolean }
 export interface SituationResult {
@@ -264,10 +270,13 @@ export interface SituationResult {
   changes: SituationChange[]      // 뺀 것·줄인 것과 이유
   weeks: number                   // 차례로 할 때의 주 수(과정 중 걸음은 겹쳐 세지 않는다)
   courseWeeks: number
+  // 수능을 본 고3·졸업생(2026-12-10) — course: 이 과정은 날짜 걸음으로 start(오늘 다음 3월 1일)~end(졸업하는 해 2월 말일)에 고정한다.
+  // applyRef: 원서 걸음(메모에 '이미 합격해 등록했다면 지워도 돼요')
+  csat?: { course?: { ref: string; start: string; end: string }; applyRef?: string }
 }
 /**
  * today: 학사 일정의 오늘(부르는 쪽이 getToday()로 넘긴다) · restored: '아직 안 했어요'로 되돌린 걸음의 ref(화면 안에서만 기억한다)
- * csatTaken: 고3이 "올해 수능을 봤어요?"에 '봤어요'(정20-F) — 저장하지 않는 답이라 프로필이 아니라 여기로 받는다(lib/csat.ts)
+ * csatTaken: 고3(2026-12-10부터 고등학교 졸업생도)이 "올해 수능을 봤어요?"에 '봤어요'(정20-F) — 저장하지 않는 답이라 프로필이 아니라 여기로 받는다(lib/csat.ts)
  */
 export interface SituationOptions { today?: Date; restored?: ReadonlySet<string>; csatTaken?: boolean }
 
@@ -284,51 +293,144 @@ export function collegeYearsOf(prep: Pick<JobPreparation, 'paths' | 'projects'> 
   return years
 }
 
-// 학교가 하는 걸음인가 — 규칙 5(졸업으로 빠진 과정 안의 걸음)와 같은 기준(학부)
-const schoolWorkOf = (p: PrepProject) => p.type === 'edu' || p.type === 'activity'
+// ── 넘치는 과정 중 걸음(2026-12-09 정20-B → 2026-12-10 진로상담 3차 P1~P3, 정할 것 38~40) ──
+// 걸음의 종류(자료 칸으로 가른다)
+//   exam      면허 국가시험(cert · national-license — 과정 꼴인 '2급 과목 이수'는 뺀다)            P2 졸업 전에 둔다. 넘치면 줄인다
+//   practice  학교 실습·봉사(edu required-course 현장 실습 · activity)                         P1 뺀다. 되돌리기 대신 '학년을 고쳐 주세요'
+//   class     전공 수업 내용(edu major · required-course 강의)                                 P1 뺀다. '아직 안 했어요'로 되돌린다(복습할 사람)
+//   teaching  교직이수(cp.teaching-course) — 학교가 정한 때에 뽑는 과정                         P1 뺀다. 되돌리기 없음
+//   academy   그 밖의 학과 과정 안 교육(조종사 비행 교육 — 자료 메모 '학과 과정 안에서 한다')     뺀다. 비용이 큰 핵심 걸음이라 되돌리기는 남긴다
+//   self      스스로 하는 걸음(어학·자격·술기·복습·지원 준비 등)                               P3 빼지 않고 졸업 뒤로 옮긴다(줄여 넣지 않는다)
+// 실습 이름이 붙은 실무 스킬(보철물 제작 실습 등)은 자료 칸이 술기 익히기와 같아(skill · field · practice) self 로 본다 — 잘못 빼는 쪽이 더 위험하다(평가 P1)
+type RiderKind = 'exam' | 'practice' | 'class' | 'teaching' | 'academy' | 'self'
+export function riderKindOf(p: PrepProject): RiderKind {
+  if (p.type === 'cert' && p.subtype === 'national-license' && !p.period && p.method !== 'required_course') return 'exam'
+  if (p.id === 'cp.teaching-course') return 'teaching'
+  if (p.type === 'activity') return 'practice'
+  if (p.type === 'edu') {
+    if (p.subtype === 'required-course' && p.method === 'field_practice') return 'practice'
+    if (p.subtype === 'major' || p.subtype === 'required-course') return 'class'
+    return 'academy'
+  }
+  return 'self'
+}
+
+// 국시원이 치르는 시험(보건의료 국가시험 · 위생사) — 이유 글에 시행 기관을 적는다
+const KUKSIWON = (p: PrepProject) => /^cp\.license-/.test(p.id) || p.id === 'cp.sanitarian'
+const examShortReason = (p: PrepProject) =>
+  `졸업 전에 끝나게 앞부분을 줄였어요. 시험 날짜는 ${KUKSIWON(p) ? '국시원 ' : ''}공고로 확인해요`
+export const MOVED_REASON = '졸업 전에 다 들어가지 않아 졸업 뒤로 옮겼어요'
+export const TEACHING_REASON = '교직이수는 학교가 정한 때에 뽑아요. 하고 있다면 학교 과정에서 이어져요.'
 
 /**
- * 넘치는 과정 중 걸음(2026-12-09 정20-B) — 남은 과정 R주보다 딸린 걸음의 합 W가 길면 끝에 붙여 거꾸로 놓고 앞에서 뺀다.
- *   1) W ≤ R 이면 그대로 2) 뒤 걸음부터 통째로 들어가면 남긴다
- *   3) 처음으로 다 들어가지 않는 걸음 — 스스로 하는 걸음(학교 일·과정 종류가 아닌 것)이고 남은 자리가 1주 이상이면 그만큼으로 줄인다(앞부분을 뺀다).
- *      학교가 하는 걸음이면 뺀다 4) 그보다 앞의 걸음은 모두 뺀다
- *   뺀 걸음은 '아직 안 했어요'로 되돌릴 수 있다(restored) — 되돌리면 과정보다 길어질 수 있고, 순서는 배치가 지킨다(usePlanTimeline 불변식 I1)
+ * 뺀 이유 — 졸업 학년이면 '했을'(지나간 학기에 학교가 했을 일), 아니면 '하는'(남은 학기에 학교가 한다 — 평가 '○학년의 기준')
  */
-function fitRiders(rows: SituationRow[], courseIdx: number, R: number, yearWord: string, restored: ReadonlySet<string>, changes: SituationChange[]): SituationRow[] {
+function cutReasonOf(p: PrepProject, kind: RiderKind, y: number, last: boolean): string {
+  if (kind === 'teaching') return TEACHING_REASON
+  const where = kind === 'class' ? '전공 수업에서'
+    : kind === 'academy' ? '학과 과정에서'
+    : p.id === 'cp.edu-volunteer' ? '교직과정에서'
+    : p.method === 'field_practice' ? '학교 실습으로' : '학교 과정에서'
+  if (kind === 'class') return last ? `${y}학년이면 ${where} 배웠을 걸음이에요` : `${where} 배우는 걸음이에요`
+  return last ? `${y}학년이면 ${where} 했을 걸음이에요` : `${where} 하는 걸음이에요`
+}
+
+/** 면허 국가시험들을 R주에 맞춘다 — 긴 시험부터 같은 길이로 깎는다(짧은 실기는 그대로 · 모두 1주 이상). 들어가면 그대로 */
+export function fitExamWeeks(weeks: number[], R: number): number[] {
+  const sum = weeks.reduce((n, w) => n + w, 0)
+  if (sum <= R) return [...weeks]
+  if (R <= weeks.length) return weeks.map(() => 1)   // 한 주씩도 다 들어가지 않는다 — 1주씩(졸업을 조금 넘긴다, 2월 마지막 주의 졸업 학년)
+  let cap = Math.max(...weeks)
+  while (cap > 1 && weeks.reduce((n, w) => n + Math.min(w, cap), 0) > R) cap--
+  const out = weeks.map((w) => Math.min(w, cap))
+  // 깎은 뒤 남는 자리(정수로 나누며 생긴 것)는 뒤 시험부터 한 주씩 돌려준다
+  let spare = R - out.reduce((n, w) => n + w, 0)
+  for (let i = out.length - 1; i >= 0 && spare > 0; i--) if (out[i]! < weeks[i]!) { out[i] = out[i]! + 1; spare-- }
+  return out
+}
+
+/**
+ * 넘치는 과정 중 걸음 — 남은 과정 R주보다 딸린 걸음의 합이 길 때(들어가면 그대로).
+ *   1) 면허 국가시험(P2)을 먼저 과정 끝에 — 다 들어가지 않으면 긴 시험부터 줄인다('(남은 N주)'). 필기·실기가 둘이면 둘 다 둔다
+ *   2) 학교가 하는 걸음(P1) — 국가시험 앞 남은 자리에 거꾸로 채워(과정 끝에서 앞으로, 자료 순서) 들어가지 않는 것과 그보다 앞의 것은 이미 지나갔다고 보고 뺀다.
+ *      스스로 하는 걸음도 이 채우기에서 자리를 차지한다(시간 순서를 그대로 보려고) — 다만 빼지는 않는다
+ *   3) 스스로 하는 걸음(P3)과 되돌린 걸음 — 학교 걸음이 남긴 자리에 자료 순서대로 넣고, 처음 안 들어가는 걸음과 그 뒤의 스스로 하는 걸음은 모두 졸업 뒤로 옮긴다
+ *      (졸업 뒤로 옮긴 걸음 뒤에 와야 할 걸음이 과정 안에 남지 않게 — 순서 지키기. 국가시험은 예외로 과정 끝에 남는다)
+ *   과정 안에 남는 걸음은 R주를 넘지 않아(1주씩도 안 들어가는 국가시험 빼고) 국가시험이 밀리지 않는다.
+ *   줄을 다시 세운다 — 과정 바로 뒤에 과정 안에 남는 걸음(자료 순서), 그다음 졸업 뒤로 옮긴 걸음과 과정 뒤 걸음(자료 순서)
+ */
+function fitRiders(rows: SituationRow[], courseIdx: number, R: number, y: number, last: boolean, restored: ReadonlySet<string>, changes: SituationChange[]): SituationRow[] {
+  let blockEnd = rows.length
+  for (let i = courseIdx + 1; i < rows.length; i++) if (rows[i]!.project.course) { blockEnd = i; break }
   const riders: number[] = []
-  for (let i = courseIdx + 1; i < rows.length && !rows[i]!.project.course; i++) if (rows[i]!.during) riders.push(i)
+  for (let i = courseIdx + 1; i < blockEnd; i++) if (rows[i]!.during) riders.push(i)
   const W = riders.reduce((n, i) => n + rows[i]!.project.weeks, 0)
   if (W <= R) return rows
-  const drop = new Set<number>()
+
+  const kind = new Map(riders.map((i) => [i, riderKindOf(rows[i]!.project)]))
+  const isRestored = (i: number) => (kind.get(i) === 'class' || kind.get(i) === 'academy') && restored.has(rows[i]!.item.ref)
+  const movable = (i: number) => kind.get(i) === 'self' || isRestored(i)
+
+  // 1) 면허 국가시험
+  const exams = riders.filter((i) => kind.get(i) === 'exam')
+  const examWeeks = fitExamWeeks(exams.map((i) => rows[i]!.project.weeks), R)
   const swap = new Map<number, SituationRow>()
-  let left = R
-  let full = false
-  const cutReason = `${yearWord}이면 학교 과정에서 했을 걸음이에요`
-  const cutOne = (i: number) => {
-    const r = rows[i]!
-    if (restored.has(r.item.ref)) {
-      changes.push({ kind: 'cut', ref: r.item.ref, name: r.project.name, reason: cutReason, restorable: true, restored: true })
-      return
-    }
-    changes.push({ kind: 'cut', ref: r.item.ref, name: r.project.name, reason: cutReason, restorable: true })
-    drop.add(i)
-  }
-  const cuts: number[] = []
-  for (let k = riders.length - 1; k >= 0; k--) {
-    const i = riders[k]!
+  exams.forEach((i, k) => {
     const p = rows[i]!.project
-    if (full) { cuts.push(i); continue }
-    if (p.weeks <= left) { left -= p.weeks; continue }
-    full = true
-    if (!schoolWorkOf(p) && !p.period && left >= 1) {
-      const q = shortenedWeeks(p, left)
-      swap.set(i, { ...rows[i]!, project: q })
-      changes.push({ kind: 'shorten', ref: rows[i]!.item.ref, name: p.name, reason: '졸업 전에 끝나게 앞부분을 줄였어요', fromWeeks: p.weeks, toWeeks: left, toLabel: `남은 ${left}주` })
-      left = 0
-    } else cuts.push(i)
+    const w = examWeeks[k]!
+    if (w >= p.weeks) return
+    swap.set(i, { ...rows[i]!, project: shortenedWeeks(p, w) })
+  })
+  const room = Math.max(0, R - examWeeks.reduce((n, w) => n + w, 0))
+
+  // 2) 시간 순서로 채우기 — 들어가지 않는 학교 걸음은 뺀다
+  const others = riders.filter((i) => kind.get(i) !== 'exam')
+  const past = new Set<number>()
+  let left = room
+  for (let k = others.length - 1; k >= 0; k--) {
+    const i = others[k]!
+    if (past.size) { past.add(i); continue }
+    if (rows[i]!.project.weeks <= left) { left -= rows[i]!.project.weeks; continue }
+    past.add(i)
   }
-  cuts.reverse().forEach(cutOne)   // 바뀐 것은 계획 순서대로
-  return rows.flatMap((r, i) => (drop.has(i) ? [] : [swap.get(i) ?? r]))
+  const drop = new Set<number>()
+  for (const i of others) if (past.has(i) && !movable(i)) drop.add(i)
+
+  // 3) 스스로 하는 걸음·되돌린 걸음 — 남은 자리에 자료 순서대로, 넘치면 그 뒤로 모두 졸업 뒤로
+  let selfRoom = room - others.filter((i) => !movable(i) && !drop.has(i)).reduce((n, i) => n + rows[i]!.project.weeks, 0)
+  const moved = new Set<number>()
+  for (const i of others) {
+    if (!movable(i)) continue
+    if (!moved.size && rows[i]!.project.weeks <= selfRoom) { selfRoom -= rows[i]!.project.weeks; continue }
+    moved.add(i)
+  }
+
+  // 바뀐 것 — 계획 순서대로
+  for (const i of riders) {
+    const r = rows[i]!
+    const k = kind.get(i)!
+    const sw = swap.get(i)
+    if (sw) changes.push({ kind: 'shorten', ref: r.item.ref, name: r.project.name, reason: examShortReason(r.project), fromWeeks: r.project.weeks, toWeeks: sw.project.weeks, toLabel: `남은 ${sw.project.weeks}주` })
+    else if (isRestored(i)) {
+      if (past.has(i)) changes.push({ kind: 'cut', ref: r.item.ref, name: r.project.name, reason: cutReasonOf(r.project, k, y, last), restorable: true, restored: true, ...(moved.has(i) ? { movedAfter: true } : {}) })
+    } else if (drop.has(i)) {
+      changes.push({
+        kind: 'cut', ref: r.item.ref, name: r.project.name, reason: cutReasonOf(r.project, k, y, last),
+        ...(k === 'class' || k === 'academy' ? { restorable: true } : {}), ...(k === 'practice' ? { fixYear: true } : {}),
+      })
+    } else if (moved.has(i)) changes.push({ kind: 'move', ref: r.item.ref, name: r.project.name, reason: MOVED_REASON })
+  }
+
+  // 줄 다시 세우기
+  const block: SituationRow[] = []
+  const after: SituationRow[] = []
+  for (let i = courseIdx + 1; i < blockEnd; i++) {
+    if (drop.has(i)) continue
+    const r = swap.get(i) ?? rows[i]!
+    if (riders.includes(i) && !moved.has(i)) block.push(r)
+    else after.push(moved.has(i) ? { ...r, during: false } : r)
+  }
+  return [...rows.slice(0, courseIdx + 1), ...block, ...after, ...rows.slice(blockEnd)]
 }
 
 /** 길 하나를 내 진로상황에 맞춘다 */
@@ -347,11 +449,15 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
   const year = Math.max(1, Math.round(profile.year ?? 1))
   const major = prep.plan.relatedMajor || '관련 학과'
 
+  // 수능을 본 고3·졸업생(정20-F · 2026-12-10) — 물음은 그 사람에게만 열리지만 계산도 한 번 더 막는다
+  const csatTaken = !!opts.csatTaken && (school === 'high' || school === 'hs_grad')
+  const csat: NonNullable<SituationResult['csat']> = {}
+  let csatSeen = false   // 수능 걸음 뒤의 첫 과정만 3월 1일에 고정한다
   let rows: SituationRow[] = []
   const optional: SituationRow[] = []
   const changes: SituationChange[] = []
   const cut = (item: PrepItem, p: PrepProject, reason: string) => changes.push({ kind: 'cut', ref: item.ref, name: p.name, reason })
-  const courses: { project: PrepProject; R: number; yearWord: string }[] = []   // 학사 일정으로 센 학부 과정(넘침 규칙을 볼 것)
+  const courses: { project: PrepProject; R: number; y: number; last: boolean }[] = []   // 학사 일정으로 센 학부 과정(넘침 규칙을 볼 것)
 
   let cutCourse: 'degree' | 'master' | null = null   // 바로 앞의 과정이 졸업으로 빠졌는가
   let lastCourseKept = false                          // 바로 앞의 과정이 플랜에 남았는가(과정 중 걸음을 그 안에 겹쳐 놓는다)
@@ -364,10 +470,31 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
     const forAny = item.skipFor === 'any'
     const schoolSkip = forAny ? anyCollege : related && anyCollege
 
-    // 0) 고3이 올해 수능을 봤다(정20-F) — 수능 걸음 셋만 뺀다. 원서·실기 입시는 남긴다
-    if (opts.csatTaken && school === 'high' && (CSAT_REFS as readonly string[]).includes(item.ref)) {
+    // 0) 고3(또는 고등학교 졸업생 — 2026-12-10)이 올해 수능을 봤다(정20-F) — 수능 걸음 셋만 뺀다. 원서·실기 입시는 남긴다
+    if (csatTaken && (CSAT_REFS as readonly string[]).includes(item.ref)) {
       cut(item, p, '올해 수능을 봤어요')
+      csatSeen = true
       continue
+    }
+    // 0-1) 그때 원서 걸음은 오늘부터 그해 2월 말까지만(1주도 안 남으면 뺀다), 대학 과정은 오늘 다음 3월 1일부터(2026-12-10 수능 평가 '권장')
+    if (csatTaken && item.ref === CSAT_APPLY_REF && !isOwned(prep, profile.has, item, p)) {
+      const w = applyWeeksLeft(today)
+      if (w < 1) { cut(item, p, APPLY_DONE_REASON); continue }
+      const q = w < p.weeks ? shortenedWeeks(p, w) : p
+      if (q !== p) changes.push({ kind: 'shorten', ref: item.ref, name: p.name, reason: APPLY_SHORT_REASON, fromWeeks: p.weeks, toWeeks: w, toLabel: `남은 ${w}주` })
+      rows.push({ item, project: q, during: false })
+      csat.applyRef = item.ref
+      continue
+    }
+    if (csatTaken && csatSeen && p.course && !csat.course) {
+      // 3월 1일보다 늦게 끝나는 앞 걸음(교원자격 경로 정하기 등 — 2월 말에 들어오면)이 있으면 그 뒤에서 — 날짜 걸음 둘레로 앞 걸음이 밀려나지 않게.
+      // 앞 걸음을 차례로 놓은 끝(나란히 놓이면 더 일찍 끝난다 — 그래도 과정은 3월 1일보다 먼저 시작하지 않는다)
+      const march = nextMarchFirst(today)
+      const preWeeks = rows.reduce((n, r) => n + (r.during ? 0 : r.project.weeks), 0)
+      const afterPre = new Date(today.getFullYear(), today.getMonth(), today.getDate() + preWeeks * 7)
+      const start = afterPre > march ? afterPre : march
+      const years = Math.max(1, Math.round(p.weeks / 52))
+      csat.course = { ref: item.ref, start: dateKeyOf(start), end: dateKeyOf(new Date(march.getFullYear() + years, 2, 0)) }
     }
     // 1) 대학 입시(수능·원서·실기 입시)
     if (!item.major && p.subtype === 'admission' && schoolSkip) {
@@ -396,7 +523,7 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
       rows.push({ item, project: q, during: false })
       if (q !== p) changes.push({ kind: 'shorten', ref: item.ref, name: p.name, reason, fromWeeks: p.weeks, toWeeks: R, toLabel: `${untilLabel(end)}(${R}주)`, ...(yearAssumed ? { yearAssumed: true } : {}) })
       else if (yearAssumed) changes.push({ kind: 'count', ref: item.ref, name: p.name, reason, yearAssumed: true })
-      courses.push({ project: q, R, yearWord: `${y}학년` })
+      courses.push({ project: q, R, y, last: y === totalYears })
       lastCourseKept = true
       continue
     }
@@ -430,14 +557,14 @@ export function applySituation(prep: JobPreparation, path: PrepPath, profile: Ca
     if (p.course) lastCourseKept = true
   }
 
-  // 넘치는 과정 중 걸음(정20-B) — 학사 일정으로 센 학부 과정마다
+  // 넘치는 과정 중 걸음(정20-B · 2026-12-10 P1~P3) — 학사 일정으로 센 학부 과정마다
   for (const c of courses) {
     const idx = rows.findIndex((r) => r.project === c.project)
-    if (idx >= 0) rows = fitRiders(rows, idx, c.R, c.yearWord, restored, changes)
+    if (idx >= 0) rows = fitRiders(rows, idx, c.R, c.y, c.last, restored, changes)
   }
 
   const sum = sumWeeks(rows.map((r) => ({ item: { ...r.item, during: r.during }, project: r.project })))
-  return { rows, optional, changes, weeks: sum.weeks, courseWeeks: sum.courseWeeks }
+  return { rows, optional, changes, weeks: sum.weeks, courseWeeks: sum.courseWeeks, ...(csat.course || csat.applyRef ? { csat } : {}) }
 }
 
 /** 템플릿 카드의 한 줄 — "간호학과 2학년이에요". 학년을 적지 않았으면 "간호학과에 다니고 있어요"(예전엔 '간호학과이에요'로 깨졌다) */

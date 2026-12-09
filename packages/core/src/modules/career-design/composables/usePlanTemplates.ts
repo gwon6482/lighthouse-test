@@ -14,6 +14,7 @@ import type { JobPreparation, PrepItem, PrepProject } from '@/modules/encycloped
 import { helperExampleToProject, projectToExample } from './useHelperExamples'
 import type { CareerProfile, DayOfWeek, Project, ProjectCategory } from '../types/career-design'
 import { suggestionForTrack } from '../lib/routine'
+import { APPLY_MEMO } from '../lib/csat'
 import { applySituation, canHave, haveTargetOf, isOwned, situationSentence, type HaveTarget, type SituationChange, type SituationOptions } from '../lib/situation'
 
 // mine = 내 진로상황에 맞춘 플랜(2026-11-16). 내 진로상황이 있으면 이 카드 하나를 먼저 보여 주고, 나머지는 '처음부터 전부 보기'
@@ -167,6 +168,10 @@ export function buildSituationTemplate(prep: JobPreparation, track: string | nul
   const projects = linkAlongside(res.rows, res.rows.map((r) => {
     const p = toProject(prep, r.item, r.project, r.during, recent, path.track)
     if (canHave(r.project)) skipRefs[p.id] = haveTargetOf(prep, r.item, r.project)
+    // 수능을 본 고3·졸업생(2026-12-10) — 대학 과정은 날짜 걸음(오늘 다음 3월 1일 ~ 졸업하는 해 2월 말)으로 고정, 원서 걸음엔 메모 한 줄
+    const c = res.csat?.course
+    if (c && r.item.ref === c.ref && r.project.course) { p.dateStart = c.start; p.dateEnd = c.end }
+    if (res.csat?.applyRef === r.item.ref) p.memo = p.memo ? `${p.memo}\n${APPLY_MEMO}` : APPLY_MEMO
     return p
   }))
   // 두 칸 — 내 진로상황으로 줄인 길 그대로(과정 중 표시는 applySituation 이 정한 것을 쓴다)

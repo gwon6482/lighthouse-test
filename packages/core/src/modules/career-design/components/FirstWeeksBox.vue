@@ -16,8 +16,8 @@ import { computed } from 'vue'
 import { firstWeeksPreview, weeksLabel } from '../lib/firstWeeks'
 import type { Project } from '../types/career-design'
 
-const props = defineProps<{ projects: Project[]; startDate: string; hours: number; age?: number | null }>()
-const preview = computed(() => firstWeeksPreview(props.projects, { startDate: props.startDate, hours: props.hours, age: props.age }))
+const props = defineProps<{ projects: Project[]; startDate: string; hours: number; age?: number | null; csatRest?: boolean }>()
+const preview = computed(() => firstWeeksPreview(props.projects, { startDate: props.startDate, hours: props.hours, age: props.age, csatRest: props.csatRest }))
 </script>
 
 <style lang="scss">
