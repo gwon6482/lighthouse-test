@@ -86,7 +86,9 @@
       <!-- 2. 전체 계획에서의 성장 -->
       <section v-else-if="step === 2" class="wv-page">
         <p class="wv-eyebrow">{{ plan.targetJob }}까지의 여정</p>
-        <h1 class="wv-title">이번 주에 <em>{{ progress.percent - beforePercent }}%p</em> 더 나아갔어요</h1>
+        <!-- 놓인 할 일이 없던 주는 '0%p 더 나아갔어요' 대신 지금 자리만(2026-12-10 LHT-082 ① 오너 '권장대로') -->
+        <h1 v-if="emptyWeek" class="wv-title">지금 <em>{{ progress.percent }}%</em>까지 왔어요</h1>
+        <h1 v-else class="wv-title">이번 주에 <em>{{ progress.percent - beforePercent }}%p</em> 더 나아갔어요</h1>
         <div class="wv-grow">
           <div class="wv-grow__row"><span>지난주까지 {{ beforePercent }}%</span><strong>지금 {{ progress.percent }}%</strong></div>
           <span class="wv-grow__bar">
@@ -105,7 +107,7 @@
         </ul>
         <!-- 놓인 항목도 계획한 칸도 없는 주(대학 입학 전 빈 주·날짜로 정한 프로젝트 앞 빈 주)는 재촉하지 않는다(2026-12-10 오너).
              커리큘럼 없이 다니는 날·루틴만 있던 주, 쉬기로 칸을 비운 주는 놓인 할 일이 있었으니 아래 글 그대로 -->
-        <p v-else-if="!weekGain.placed && !planned" class="wv-empty">이번 주는 배치된 할 일이 없어요</p>
+        <p v-else-if="emptyWeek" class="wv-empty">이번 주는 배치된 할 일이 없어요</p>
         <p v-else class="wv-empty">이번 주에 끝낸 커리큘럼 항목이 없어요. 다음 주에 하나씩 해 봐요.</p>
       </section>
 
@@ -246,7 +248,7 @@ const {
   loading, plan, load, streak, progress,
   range, weekNo, rangeLabel, totalWeeks,
   days, planned, done, percent, fullDays, workDays, minutes, minutesSplit, photos, headline,
-  weekGain, beforePercent,
+  weekGain, emptyWeek, beforePercent,
   paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, nextDays, finishReview, currentEnd,
   periodCards, periodChanges, periodPreview,
   routineCards,

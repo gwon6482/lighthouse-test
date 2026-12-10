@@ -150,7 +150,8 @@ export function useWeekReview() {
   // 쉬어 간 날은 요일 줄 아래 한 줄로 따로 밝힌다(rest.line). 맨 위 등급은 '이번 주도 끝까지 해냈어요!'(R3)
   const headline = computed(() => {
     const p = percent.value
-    if (!planned.value) return '쉬어 간 한 주였어요'
+    // 놓인 할 일이 처음부터 없던 주(대학 입학 전·날짜로 정한 프로젝트 앞 빈 주)는 쉰 게 아니다(2026-12-10 LHT-082 ① 오너 '권장대로')
+    if (!planned.value) return emptyWeek.value ? '다음 걸음을 기다리는 한 주였어요' : '쉬어 간 한 주였어요'
     if (p >= 90) return REST_COPY.weekTop
     if (p >= 70) return '꾸준히 잘 해냈어요'
     if (p >= 40) return '바쁜 중에도 이어 갔어요'
@@ -174,6 +175,8 @@ export function useWeekReview() {
     }
     return { items, count: items.length, placed }
   })
+  // 놓인 커리큘럼 항목도 계획한 칸도 없는 주 — 1쪽 큰 글·2쪽 제목·2쪽 빈 글이 함께 쓴다
+  const emptyWeek = computed(() => !weekGain.value.placed && !planned.value)
   const beforePercent = computed(() => {
     const t = progress.value.total
     return t ? Math.floor(((progress.value.done - weekGain.value.count) / t) * 100) : 0
@@ -515,7 +518,7 @@ export function useWeekReview() {
     finishReview,
     range, weekNo, rangeLabel, totalWeeks,
     days, planned, done, percent, fullDays, workDays, minutes, minutesSplit, photos, headline,
-    weekGain, beforePercent, rest,
+    weekGain, emptyWeek, beforePercent, rest,
     weeklyHours, paceOptions, currentPace, recommendedPace, endIfPace, nextWeek, currentEnd,
     nextDays,
     periodCards, periodChanges, periodPreview,
