@@ -110,7 +110,7 @@ import { SCHOOL_OPTIONS, atCollege, takesYear, yearOptions } from '../composable
 import { useCsatAnswer } from '../composables/useCsatAnswer'
 import { csatAskOpen, hasCsatSteps, type CsatAnswer } from '../lib/csat'
 import { getToday } from '@/shared/utils/dev-date'
-import { asksRelated, collegeYearsOf, haveCandidates, isHad, sameHave, withoutHave, type HaveTarget } from '../lib/situation'
+import { asksRelated, collegeYearsOf, fillsHave, haveCandidates, isCheckedHave, uncheckHave, type HaveTarget } from '../lib/situation'
 import type { JobPreparation } from '@/modules/encyclopedia/types/encyclopedia'
 import type { CareerProfile, CareerSchool } from '../types/career-design'
 
@@ -162,14 +162,16 @@ const removeRelated = (code: string) => patch({ relatedJobs: props.modelValue.re
 
 // ── 이미 해 둔 것 ──
 const candidates = computed(() => (props.prep ? haveCandidates(props.prep) : []))
-// 옛 열쇠로 저장된 것(필기·실기를 나누기 전)도 새 걸음으로 본다 — lib/situation.ts HAVE_ALIASES
-const had = (c: HaveTarget) => isHad(props.modelValue.has, c, c.byNote)
-// 끄면 이 걸음만 뺀다(옛 열쇠로 저장된 것은 남은 걸음을 새 열쇠로 풀어 둔다). 짝인 자격·덮는 열쇠(운전 2년)는 목록에 따로 있어 건드리지 않는다
+// 옛 열쇠로 저장된 것(필기·실기를 나누기 전)도 새 걸음으로 본다 — lib/situation.ts HAVE_ALIASES.
+// 덮는 열쇠(운전 경력 2년이면 1년·면허도)로 해 둔 것도 체크로 보인다 — 보이는 체크 = 계획에서 빠지는 것
+const had = (c: HaveTarget) => isCheckedHave(props.modelValue.has, c)
+// 끄면 이 걸음과 그것을 덮는 열쇠를 뺀다(옛 열쇠로 저장된 것은 남은 걸음을 새 열쇠로 풀어 둔다). 짝인 자격은 목록에 따로 있어 건드리지 않는다
 function toggleHave(c: HaveTarget) {
   const has = props.modelValue.has
-  patch({ has: had(c) ? withoutHave(has, { ...c, pair: undefined, alsoBy: undefined }) : [...has, { ref: c.key, name: c.label }] })
+  patch({ has: had(c) ? uncheckHave(has, c) : [...has, { ref: c.key, name: c.label }] })
 }
-const otherHas = computed(() => props.modelValue.has.filter((h) => !candidates.value.some((c) => sameHave(h, c))))
+// 다른 계획에서 고른 것 — 이 목록의 어느 줄도 채우지 않는 저장값만(택배의 '2년 넘음'은 화물의 2년째 줄이 채운다)
+const otherHas = computed(() => props.modelValue.has.filter((h) => !candidates.value.some((c) => fillsHave(h, c))))
 const removeHas = (h: CareerProfile['has'][number]) => patch({ has: props.modelValue.has.filter((x) => !(x.ref === h.ref && x.name === h.name)) })
 
 // 진로계획 단계에서는 경력·성과를 접어 둔다(선택 입력). 이미 적은 것이 있으면 펼친다

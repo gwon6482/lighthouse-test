@@ -134,7 +134,9 @@ export function pairedHaveLabel(note: string, id: string): string {
 // 면허 딴 뒤 기다림이 계획마다 다른 걸음이다: 버스·택시·화물 첫해 cp.drive-exp-1y, 화물 둘째 해 cp.drive-exp-2nd, 택배 2년 한 걸음 cp.drive-exp-2y.
 // 저장 열쇠가 셋이라 짝 규칙(id 꼬리)으로는 못 잇는다 — '2년 넘음'(2nd·2y 어느 쪽이든)이면 1년도 넘었고, 2nd 와 2y 는 같은 사실이다.
 // 그렇지 않으면 화물에서 '2년 넘음'만 고른 사람에게 1년 걸음(52주 문)이 남고, 택배에서 고른 것이 화물로 이어지지 않는다
+// 면허도 같은 까닭으로 덮인다 — 면허 기간이 1년·2년 지났으면 면허가 있다
 const HAVE_COVERED_BY: Record<string, string[]> = {
+  'cp.driver-license': ['cp.drive-exp-1y', 'cp.drive-exp-2nd', 'cp.drive-exp-2y'],
   'cp.drive-exp-1y': ['cp.drive-exp-2nd', 'cp.drive-exp-2y'],
   'cp.drive-exp-2nd': ['cp.drive-exp-2y'],
   'cp.drive-exp-2y': ['cp.drive-exp-2nd'],
@@ -157,8 +159,20 @@ export function haveTargetOf(prep: Pick<JobPreparation, 'plan' | 'projects'>, it
 export function isOwned(prep: Pick<JobPreparation, 'plan' | 'projects'>, has: CareerProfile['has'], item: Pick<PrepItem, 'note'>, p: PrepProject): boolean {
   if (!canHave(p)) return false
   const t = haveTargetOf(prep, item, p)
-  return isHad(has, t, t.byNote) || (!!t.pair && isHad(has, t.pair, t.pair.byNote)) || has.some((h) => !!t.alsoBy?.includes(h.ref))
+  return isCheckedHave(has, t) || (!!t.pair && isHad(has, t.pair, t.pair.byNote))
 }
+
+/** 저장값 하나가 이 걸음을 채우는가 — 그 걸음 자체(옛 열쇠 포함)이거나 그것을 덮는 열쇠(운전 경력) */
+export const fillsHave = (h: HaveEntry, t: HaveTarget) => sameHave(h, t) || !!t.alsoBy?.includes(h.ref)
+
+/**
+ * 체크리스트 줄이 체크로 보이는가 — 보이는 체크 = 계획에서 빠지는 것(덮는 열쇠 포함, 2026-12-23 리뷰).
+ * 짝 자격(필기·1차·연수의 뒤 걸음)은 따로 줄이 있어 보지 않는다 — 자격만 체크하면 필기 줄은 빈 채로 둔다(2026-11-17부터)
+ */
+export const isCheckedHave = (has: CareerProfile['has'], t: HaveTarget) => has.some((h) => fillsHave(h, t))
+
+/** 체크리스트 줄 풀기 — 이 걸음과 그것을 덮는 열쇠를 뺀다(1년을 풀면 2년도 아니다). 짝 자격은 따로 줄이 있어 남긴다 */
+export const uncheckHave = (has: CareerProfile['has'], t: HaveTarget) => withoutHave(has, { ...t, pair: undefined })
 
 /** 체크리스트 — 보여 줄 길들의 필수 걸음 가운데 이미 해 뒀을 수 있는 것(같은 열쇠·이름은 한 번). 이름·비교 규칙은 haveTargetOf */
 export function haveCandidates(prep: JobPreparation): HaveTarget[] {

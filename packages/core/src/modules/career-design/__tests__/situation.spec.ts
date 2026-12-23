@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applySituation, collegeYearsOf, graduationEnd, remainingCourseWeeks, asksRelated, haveCandidates, isHad, haveRefOf, situationSentence, toHaeyo, trimFront,
-  pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave, fitExamWeeks, riderKindOf, MOVED_REASON, TEACHING_REASON,
+  pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave, isCheckedHave, uncheckHave, fillsHave, fitExamWeeks, riderKindOf, MOVED_REASON, TEACHING_REASON,
 } from '../lib/situation'
 import { buildPlanTemplates, buildSituationTemplate } from '../composables/usePlanTemplates'
 import { autoSchedule } from '../composables/usePlanTimeline'
@@ -309,14 +309,14 @@ const ownedRefs = (prep: JobPreparation, has: CareerProfile['has']) =>
 const two = (ref: string) => [{ ref, name: '운전면허 딴 지 2년 넘음' }]
 
 describe('운전 경력 — 2년을 해 뒀으면 1년도, 2년째와 2년은 같은 사실', () => {
-  it('화물: 2년째만 체크해도 1년·2년째 둘 다 해 둔 것', () => {
-    expect(ownedRefs(cargo(), two('cp.drive-exp-2nd'))).toEqual(['cp.drive-exp-1y', 'cp.drive-exp-2nd'])
+  it('화물: 2년째만 체크해도 1년·2년째(그리고 면허) 모두 해 둔 것', () => {
+    expect(ownedRefs(cargo(), two('cp.drive-exp-2nd'))).toEqual(['cp.driver-license', 'cp.drive-exp-1y', 'cp.drive-exp-2nd'])
   })
   it('택배에서 체크한 2년(cp.drive-exp-2y)이 화물로 바꿔도 이어진다', () => {
-    expect(ownedRefs(cargo(), two('cp.drive-exp-2y'))).toEqual(['cp.drive-exp-1y', 'cp.drive-exp-2nd'])
+    expect(ownedRefs(cargo(), two('cp.drive-exp-2y'))).toEqual(['cp.driver-license', 'cp.drive-exp-1y', 'cp.drive-exp-2nd'])
   })
-  it('1년만 체크하면 2년째는 남는다', () => {
-    expect(ownedRefs(cargo(), [{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }])).toEqual(['cp.drive-exp-1y'])
+  it('1년만 체크하면 2년째는 남는다(면허 기간이 지났으니 면허는 있다)', () => {
+    expect(ownedRefs(cargo(), [{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }])).toEqual(['cp.driver-license', 'cp.drive-exp-1y'])
   })
   it('택배 계획의 2년 걸음도 화물에서 체크한 2년째로 빠진다', () => {
     const parcel = planOf(
@@ -324,27 +324,28 @@ describe('운전 경력 — 2년을 해 뒀으면 1년도, 2년째와 2년은 �
       { 'cp.driver-license': driverLicense(), 'cp.drive-exp-2y': drive('cp.drive-exp-2y', 104, '운전면허 딴 지 2년 넘음'), 'p.cargo': cargoExam() },
       '624101',
     )
-    expect(ownedRefs(parcel, two('cp.drive-exp-2nd'))).toEqual(['cp.drive-exp-2y'])
+    expect(ownedRefs(parcel, two('cp.drive-exp-2nd'))).toEqual(['cp.driver-license', 'cp.drive-exp-2y'])
   })
   it('체크리스트는 1년·2년째 두 줄 그대로 — 1년 줄에 그것을 덮는 2년 열쇠가 실린다', () => {
     const c = haveCandidates(cargo())
     expect(c.map((t) => t.key)).toEqual(['cp.driver-license', 'cp.drive-exp-1y', 'cp.drive-exp-2nd', '622304:p.cargo'])
     expect(c.find((t) => t.key === 'cp.drive-exp-1y')!.alsoBy).toEqual(['cp.drive-exp-2nd', 'cp.drive-exp-2y'])
-    expect(c.find((t) => t.key === 'cp.driver-license')!.alsoBy).toBeUndefined()
+    expect(c.find((t) => t.key === 'cp.driver-license')!.alsoBy).toEqual(['cp.drive-exp-1y', 'cp.drive-exp-2nd', 'cp.drive-exp-2y'])
+    expect(c.find((t) => t.key === '622304:p.cargo')!.alsoBy).toBeUndefined()
   })
-  it('내 진로상황 플랜·템플릿에서 빠지고, 배치하면 화물 자격시험이 두 기다림(104주) 뒤가 아니라 면허 곁으로 온다', () => {
+  it('내 진로상황 플랜·템플릿에서 빠지고, 배치하면 화물 자격시험이 두 기다림(104주) 뒤가 아니라 맨 앞으로 온다', () => {
     const prep = cargo()
     const r = applySituation(prep, prep.paths[0]!, profile({ has: two('cp.drive-exp-2nd') }))
-    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.driver-license', 'p.cargo'])
+    expect(r.rows.map((x) => x.project.id)).toEqual(['p.cargo'])
     const examWeek = (has: CareerProfile['has']) => {
       const t = buildPlanTemplates(prep, null, has)[0]!
       return { names: t.projects.map((p) => p.name), week: autoSchedule(t.projects, 8).find((x) => x.project.name === 'p.cargo')!.week }
     }
     expect(examWeek([]).week).toBe(6 + 52 + 52 + 1)                                // 면허 → 1년 문 → 2년째 문 → 시험
-    expect(examWeek([{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }]).week).toBe(6 + 52 + 1)   // 2년째 문은 남는다
+    expect(examWeek([{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }]).week).toBe(52 + 1)   // 면허는 있고 2년째 문은 남는다
     const owned2 = examWeek(two('cp.drive-exp-2nd'))
-    expect(owned2.names).toEqual(['cp.driver-license', 'p.cargo'])
-    expect(owned2.week).toBeLessThanOrEqual(7)                                       // 문이 없으니 면허와 나란히(가벼운 걸음끼리) 또는 바로 뒤
+    expect(owned2.names).toEqual(['p.cargo'])                                       // 면허 기간 2년이면 면허도 있다
+    expect(owned2.week).toBe(1)
   })
   it('1년 \'다시 넣기\'는 그것을 덮던 2년째·2년 저장값도 뺀다 — 안 그러면 다시 들어오지 않는다', () => {
     const prep = cargo()
@@ -354,6 +355,43 @@ describe('운전 경력 — 2년을 해 뒀으면 1년도, 2년째와 2년은 �
     const next = withoutHave(has, oneYear)
     expect(next).toEqual([{ ref: 'cp.driver-license', name: 'cp.driver-license' }])
     expect(ownedRefs(prep, next)).toEqual(['cp.driver-license'])
+  })
+})
+
+// 내 진로상황 체크리스트(CareerSituationForm) — 보이는 체크 = 계획에서 빠지는 것(2026-12-23 리뷰). 짝 자격(필기·1차)은 따로 줄이 있어 예전 그대로
+describe('운전 경력 체크리스트 — 체크 모양·풀기·다른 계획에서 고른 것', () => {
+  const rows = () => haveCandidates(cargo())
+  const row = (key: string) => rows().find((t) => t.key === key)!
+  const checked = (has: CareerProfile['has']) => rows().filter((t) => isCheckedHave(has, t)).map((t) => t.key)
+  it('① 2년째만 체크하면 1년·면허 상자도 체크로 보인다 — 계획에서 빠지는 것과 같다', () => {
+    const has = two('cp.drive-exp-2nd')
+    expect(checked(has)).toEqual(['cp.driver-license', 'cp.drive-exp-1y', 'cp.drive-exp-2nd'])
+    expect(checked(has)).toEqual(ownedRefs(cargo(), has))
+  })
+  it('① 1년을 풀면 그것을 덮던 2년째도 풀린다 — 계획에 1년·2년째가 돌아온다', () => {
+    const has = [{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }, ...two('cp.drive-exp-2nd')]
+    const next = uncheckHave(has, row('cp.drive-exp-1y'))
+    expect(next).toEqual([])
+    expect(ownedRefs(cargo(), next)).toEqual([])
+  })
+  it('② 택배에서 고른 2년(2y)은 화물의 2년째 상자에 체크로 보이고, 다른 계획에서 고른 것으로 따로 보이지 않는다', () => {
+    const has = two('cp.drive-exp-2y')
+    expect(isCheckedHave(has, row('cp.drive-exp-2nd'))).toBe(true)
+    expect(has.filter((h) => !rows().some((c) => fillsHave(h, c)))).toEqual([])
+    // 2년째를 풀면 2y 도 지워진다(같은 사실)
+    expect(uncheckHave(has, row('cp.drive-exp-2nd'))).toEqual([])
+  })
+  it('면허를 풀면 면허 기간도 함께 지운다 · 다른 걸음은 남는다', () => {
+    const has = [{ ref: 'cp.driver-license', name: '운전면허' }, ...two('cp.drive-exp-2nd'), { ref: 'cp.toeic', name: '토익' }]
+    expect(uncheckHave(has, row('cp.driver-license'))).toEqual([{ ref: 'cp.toeic', name: '토익' }])
+  })
+  it('짝 자격(필기)은 예전 그대로 — 자격을 풀어도 필기는 남고, 자격만 체크해도 필기 상자는 비어 있다', () => {
+    const prep = infoEng()
+    const [front, cert] = haveCandidates(prep)
+    const has = [{ ref: 'cp.info-eng', name: '정보처리기사' }]
+    expect(isCheckedHave(has, front!)).toBe(false)
+    expect(uncheckHave([...has, { ref: 'cp.info-eng-written', name: '정보처리기사 필기 합격' }], cert!)).toEqual([{ ref: 'cp.info-eng-written', name: '정보처리기사 필기 합격' }])
+    expect(uncheckHave([...has, { ref: 'cp.info-eng-written', name: '정보처리기사 필기 합격' }], front!)).toEqual(has)
   })
 })
 
