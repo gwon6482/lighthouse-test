@@ -4,6 +4,7 @@ import {
   pairedHaveLabel, haveTargetOf, isOwned, pairedCertIds, sameHave, withoutHave, fitExamWeeks, riderKindOf, MOVED_REASON, TEACHING_REASON,
 } from '../lib/situation'
 import { buildPlanTemplates, buildSituationTemplate } from '../composables/usePlanTemplates'
+import { autoSchedule } from '../composables/usePlanTimeline'
 import type { JobPreparation, PrepItem, PrepProject } from '@/modules/encyclopedia/types/encyclopedia'
 import type { CareerProfile } from '../types/career-design'
 
@@ -288,6 +289,71 @@ describe('짝 걸음 — 자격을 해 뒀으면 필기·1차·연수도 뺀다'
   it('isOwned 는 자격·면허·어학·근무 경험만(채용 필기 같은 걸음은 짝이어도 보지 않는다)', () => {
     const prep = planOf([item('cp.major-written', 1)], { 'cp.major-written': project('cp.major-written', 8, { type: 'hiring', subtype: 'ncs', category: 'qualification' }), 'cp.major': cert('cp.major') })
     expect(isOwned(prep, [{ ref: 'cp.major', name: 'cp.major' }], prep.paths[0]!.items[0]!, prep.projects['cp.major-written']!)).toBe(false)
+  })
+})
+
+// ── 운전 경력 — 같은 사실의 다른 열쇠(2026-12-23 LHT-092) ──
+// 화물은 면허 → 1년(cp.drive-exp-1y) → 2년째(cp.drive-exp-2nd) → 자격시험, 택배는 면허 → 2년(cp.drive-exp-2y) 한 걸음. 주 수는 예시
+const drive = (id: string, weeks: number, haveLabel: string) =>
+  project(id, weeks, { type: 'activity', subtype: 'work', category: 'experience', period: true, waitGate: true, mayHave: true, daysPerWeek: 2, scope: 'family', haveLabel })
+const driverLicense = () => cert('cp.driver-license', { weeks: 6, phases: [{ weeks: 6, title: '면허', items: ['가'] }], mayHave: true })
+const cargoExam = () => cert('p.cargo', { weeks: 4, phases: [{ weeks: 4, title: '시험', items: ['가'] }] })
+const cargo = () => planOf(
+  [item('cp.driver-license', 1), item('cp.drive-exp-1y', 2), item('cp.drive-exp-2nd', 3), item('p.cargo', 4)],
+  { 'cp.driver-license': driverLicense(), 'cp.drive-exp-1y': drive('cp.drive-exp-1y', 52, '운전면허 딴 지 1년 넘음'),
+    'cp.drive-exp-2nd': drive('cp.drive-exp-2nd', 52, '운전면허 딴 지 2년 넘음'), 'p.cargo': cargoExam() },
+  '622304',
+)
+const ownedRefs = (prep: JobPreparation, has: CareerProfile['has']) =>
+  prep.paths[0]!.items.filter((i) => isOwned(prep, has, i, prep.projects[i.ref]!)).map((i) => i.ref)
+const two = (ref: string) => [{ ref, name: '운전면허 딴 지 2년 넘음' }]
+
+describe('운전 경력 — 2년을 해 뒀으면 1년도, 2년째와 2년은 같은 사실', () => {
+  it('화물: 2년째만 체크해도 1년·2년째 둘 다 해 둔 것', () => {
+    expect(ownedRefs(cargo(), two('cp.drive-exp-2nd'))).toEqual(['cp.drive-exp-1y', 'cp.drive-exp-2nd'])
+  })
+  it('택배에서 체크한 2년(cp.drive-exp-2y)이 화물로 바꿔도 이어진다', () => {
+    expect(ownedRefs(cargo(), two('cp.drive-exp-2y'))).toEqual(['cp.drive-exp-1y', 'cp.drive-exp-2nd'])
+  })
+  it('1년만 체크하면 2년째는 남는다', () => {
+    expect(ownedRefs(cargo(), [{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }])).toEqual(['cp.drive-exp-1y'])
+  })
+  it('택배 계획의 2년 걸음도 화물에서 체크한 2년째로 빠진다', () => {
+    const parcel = planOf(
+      [item('cp.driver-license', 1), item('cp.drive-exp-2y', 2), item('p.cargo', 3)],
+      { 'cp.driver-license': driverLicense(), 'cp.drive-exp-2y': drive('cp.drive-exp-2y', 104, '운전면허 딴 지 2년 넘음'), 'p.cargo': cargoExam() },
+      '624101',
+    )
+    expect(ownedRefs(parcel, two('cp.drive-exp-2nd'))).toEqual(['cp.drive-exp-2y'])
+  })
+  it('체크리스트는 1년·2년째 두 줄 그대로 — 1년 줄에 그것을 덮는 2년 열쇠가 실린다', () => {
+    const c = haveCandidates(cargo())
+    expect(c.map((t) => t.key)).toEqual(['cp.driver-license', 'cp.drive-exp-1y', 'cp.drive-exp-2nd', '622304:p.cargo'])
+    expect(c.find((t) => t.key === 'cp.drive-exp-1y')!.alsoBy).toEqual(['cp.drive-exp-2nd', 'cp.drive-exp-2y'])
+    expect(c.find((t) => t.key === 'cp.driver-license')!.alsoBy).toBeUndefined()
+  })
+  it('내 진로상황 플랜·템플릿에서 빠지고, 배치하면 화물 자격시험이 두 기다림(104주) 뒤가 아니라 면허 곁으로 온다', () => {
+    const prep = cargo()
+    const r = applySituation(prep, prep.paths[0]!, profile({ has: two('cp.drive-exp-2nd') }))
+    expect(r.rows.map((x) => x.project.id)).toEqual(['cp.driver-license', 'p.cargo'])
+    const examWeek = (has: CareerProfile['has']) => {
+      const t = buildPlanTemplates(prep, null, has)[0]!
+      return { names: t.projects.map((p) => p.name), week: autoSchedule(t.projects, 8).find((x) => x.project.name === 'p.cargo')!.week }
+    }
+    expect(examWeek([]).week).toBe(6 + 52 + 52 + 1)                                // 면허 → 1년 문 → 2년째 문 → 시험
+    expect(examWeek([{ ref: 'cp.drive-exp-1y', name: '운전면허 딴 지 1년 넘음' }]).week).toBe(6 + 52 + 1)   // 2년째 문은 남는다
+    const owned2 = examWeek(two('cp.drive-exp-2nd'))
+    expect(owned2.names).toEqual(['cp.driver-license', 'p.cargo'])
+    expect(owned2.week).toBeLessThanOrEqual(7)                                       // 문이 없으니 면허와 나란히(가벼운 걸음끼리) 또는 바로 뒤
+  })
+  it('1년 \'다시 넣기\'는 그것을 덮던 2년째·2년 저장값도 뺀다 — 안 그러면 다시 들어오지 않는다', () => {
+    const prep = cargo()
+    const has = [...two('cp.drive-exp-2nd'), ...two('cp.drive-exp-2y'), { ref: 'cp.driver-license', name: 'cp.driver-license' }]
+    const t = buildPlanTemplates(prep, null, has)[0]!
+    const oneYear = t.skipped.find((s) => s.key === 'cp.drive-exp-1y')!
+    const next = withoutHave(has, oneYear)
+    expect(next).toEqual([{ ref: 'cp.driver-license', name: 'cp.driver-license' }])
+    expect(ownedRefs(prep, next)).toEqual(['cp.driver-license'])
   })
 })
 

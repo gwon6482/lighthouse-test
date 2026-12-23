@@ -42,7 +42,7 @@ export const haveRefOf = (prep: Pick<JobPreparation, 'plan'>, item: Pick<PrepIte
 
 type HaveEntry = CareerProfile['has'][number]
 /** 저장·비교할 대상. 필기·1차·연수 걸음이면 짝인 자격 걸음을 pair 로 싣는다 — '다시 넣기'로 뺄 때 함께 뺀다 */
-export interface HaveTarget extends HaveRef { byNote: boolean; pair?: HaveTarget }
+export interface HaveTarget extends HaveRef { byNote: boolean; pair?: HaveTarget; alsoBy?: string[] }
 
 // ── 열쇠가 바뀐 옛 저장값(2026-11-17 필기·실기 차수 나누기) ──
 // '이미 해 둔 것'은 프로젝트 id(+ 메모가 자격 이름인 것은 그 메모)로 저장한다. 자료를 나누면서 아래 저장값은 그대로는 맞지 않게 됐다
@@ -80,7 +80,8 @@ export function isHad(has: CareerProfile['has'], ref: HaveRef, byNote: boolean):
 
 /**
  * 대상을 '이미 해 둔 것'에서 뺀다(체크 풀기·다시 넣기). 옛 저장값이 다른 걸음도 함께 가리키면 그 걸음들은 새 열쇠로 풀어 남긴다.
- * 대상이 필기·1차·연수 걸음이면 짝인 자격도 뺀다 — 필기에 안 붙었거나 연수를 안 마쳤으면 자격도 없다
+ * 대상이 필기·1차·연수 걸음이면 짝인 자격도 뺀다 — 필기에 안 붙었거나 연수를 안 마쳤으면 자격도 없다.
+ * 이 걸음을 덮는 열쇠(alsoBy — 운전 경력 2년)도 뺀다 — 1년이 안 됐으면 2년도 아니다
  */
 export function withoutHave(has: CareerProfile['has'], t: HaveTarget): CareerProfile['has'] {
   const out: HaveEntry[] = []
@@ -89,6 +90,7 @@ export function withoutHave(has: CareerProfile['has'], t: HaveTarget): CareerPro
     if (hits(h, t)) continue
     const to = aliasesOf(h)
     if (to.some((a) => hits(a, t))) { to.filter((a) => !hits(a, t)).forEach(add); continue }
+    if (t.alsoBy?.includes(h.ref)) continue
     add(h)
   }
   return t.pair ? withoutHave(out, t.pair) : out
@@ -128,6 +130,16 @@ export function pairedHaveLabel(note: string, id: string): string {
   return dash > 0 ? `${note.slice(0, dash)} ${word}${note.slice(dash)}` : `${note} ${word}`
 }
 
+// ── 같은 사실의 다른 열쇠 — 운전 경력(2026-12-23 LHT-092) ──
+// 면허 딴 뒤 기다림이 계획마다 다른 걸음이다: 버스·택시·화물 첫해 cp.drive-exp-1y, 화물 둘째 해 cp.drive-exp-2nd, 택배 2년 한 걸음 cp.drive-exp-2y.
+// 저장 열쇠가 셋이라 짝 규칙(id 꼬리)으로는 못 잇는다 — '2년 넘음'(2nd·2y 어느 쪽이든)이면 1년도 넘었고, 2nd 와 2y 는 같은 사실이다.
+// 그렇지 않으면 화물에서 '2년 넘음'만 고른 사람에게 1년 걸음(52주 문)이 남고, 택배에서 고른 것이 화물로 이어지지 않는다
+const HAVE_COVERED_BY: Record<string, string[]> = {
+  'cp.drive-exp-1y': ['cp.drive-exp-2nd', 'cp.drive-exp-2y'],
+  'cp.drive-exp-2nd': ['cp.drive-exp-2y'],
+  'cp.drive-exp-2y': ['cp.drive-exp-2nd'],
+}
+
 /** 저장·비교 대상 — 필기·1차·연수 걸음이면 짝인 자격 걸음을 함께 싣는다. 짝 두 걸음은 메모가 같다(자료 약속) — 자격 이름도 이 항목의 메모로 */
 export function haveTargetOf(prep: Pick<JobPreparation, 'plan' | 'projects'>, item: Pick<PrepItem, 'note'>, p: PrepProject): HaveTarget {
   const cert = pairedCertOf(prep, p)
@@ -136,14 +148,16 @@ export function haveTargetOf(prep: Pick<JobPreparation, 'plan' | 'projects'>, it
   const t: HaveTarget = pair?.byNote && !p.haveByNote && item.note
     ? { key: haveKey(prep, p), label: pairedHaveLabel(item.note, p.id), byNote: true }
     : { ...haveRefOf(prep, item, p), byNote: !!p.haveByNote }
-  return pair ? { ...t, pair } : t
+  const alsoBy = HAVE_COVERED_BY[p.id]
+  const withPair = pair ? { ...t, pair } : t
+  return alsoBy ? { ...withPair, alsoBy } : withPair
 }
 
-/** 이미 해 둔 걸음인가 — 저장돼 있거나(옛 열쇠 포함), 짝인 자격을 해 뒀으면(자격이 있으면 필기·1차에 붙었고 연수도 마친 것) */
+/** 이미 해 둔 걸음인가 — 저장돼 있거나(옛 열쇠 포함), 짝인 자격을 해 뒀으면(자격이 있으면 필기·1차에 붙었고 연수도 마친 것), 덮는 열쇠가 있으면(운전 경력) */
 export function isOwned(prep: Pick<JobPreparation, 'plan' | 'projects'>, has: CareerProfile['has'], item: Pick<PrepItem, 'note'>, p: PrepProject): boolean {
   if (!canHave(p)) return false
   const t = haveTargetOf(prep, item, p)
-  return isHad(has, t, t.byNote) || (!!t.pair && isHad(has, t.pair, t.pair.byNote))
+  return isHad(has, t, t.byNote) || (!!t.pair && isHad(has, t.pair, t.pair.byNote)) || has.some((h) => !!t.alsoBy?.includes(h.ref))
 }
 
 /** 체크리스트 — 보여 줄 길들의 필수 걸음 가운데 이미 해 뒀을 수 있는 것(같은 열쇠·이름은 한 번). 이름·비교 규칙은 haveTargetOf */
