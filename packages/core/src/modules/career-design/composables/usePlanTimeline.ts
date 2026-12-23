@@ -269,12 +269,15 @@ export function duringOwners(projects: Project[]): Map<string, Project> {
 //     빼면 2급 과목 이수 중에 현장실습·1급·면접이 먼저 놓여 순서가 뒤집혔다)
 //   · 나란히 짝(7·5급 PSAT ↔ 전문·2차, lib/examPace.ts)은 같은 주에 함께 시작한다 — 두 걸음의 주당 시간 합이 들어가는 첫 주
 //   · opts.minStart(p) — 그 프로젝트가 이보다 먼저 시작하면 안 되는 자리(0부터). 고등학생 응시 나이(9급 18세)에 쓴다
+// 2026-12-23(LHT-092) 기다림 과정(waitGate) — 응시 자격의 기다리는 기간(면허 딴 뒤 버스·택시 1년, 화물 2년). 주 2시간이라 가볍지만
+//   그 뒤 걸음(자격시험)은 기다림이 끝나야 할 수 있다 — 주 시간과 상관없이 문으로 본다. 칸이 없으면(옛 계획·다른 가벼운 과정) 예전 규칙 그대로
 export const LIGHT_PERIOD_HOURS = 15
-export const isGatePeriod = (p: Pick<Project, 'period' | 'days' | 'duration'>) => !!p.period && projectHoursPerWeek(p) >= LIGHT_PERIOD_HOURS
+type GateFields = Pick<Project, 'period' | 'waitGate' | 'days' | 'duration'>
+export const isGatePeriod = (p: GateFields) => !!p.period && (!!p.waitGate || projectHoursPerWeek(p) >= LIGHT_PERIOD_HOURS)
 // 가벼운 과정의 주당 시간을 속도 예산에 세는가(검토 11-17 권장 — 오너 결정 대기). false 로 바꾸면 예전처럼 세지 않는다
 export const LIGHT_PERIOD_COUNTS_HOURS = true
 /** 이 프로젝트의 주당 시간을 예산에 세는가 — 무거운 과정(문)은 세지 않는다 */
-export const countsInBudget = (p: Pick<Project, 'period' | 'days' | 'duration'>) => !p.period || (!isGatePeriod(p) && LIGHT_PERIOD_COUNTS_HOURS)
+export const countsInBudget = (p: GateFields) => !p.period || (!isGatePeriod(p) && LIGHT_PERIOD_COUNTS_HOURS)
 // 2026-11-22(시험일 역산 — lib/examDate.ts)
 //   · opts.fixed — 그 자리에 고정할 걸음(id → 시작 주, 1부터). 시험일이 있는 걸음을 먼저 깔고 나머지를 그 둘레에 채운다.
 //     순서에서 고정 걸음을 만나면 그 시작을 바닥(floor)으로 삼는다 — 뒤 걸음이 앞 걸음보다 먼저 시작하지 않는 규칙 그대로

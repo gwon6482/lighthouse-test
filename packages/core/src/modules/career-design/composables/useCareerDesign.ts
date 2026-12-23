@@ -248,6 +248,8 @@ export function useCareerDesign() {
     ...(p.course ? { course: true } : {}), ...(p.during ? { during: true } : {}),
     // 프로젝트 종류 '과정'(2026-11-16) — 집중모드 없이 '완료' 한 번, 속도와 상관없이 기간 그대로. 그만둔 날은 주간결산이 적는다
     ...(p.period ? { period: true } : {}), ...(p.stoppedAt ? { stoppedAt: p.stoppedAt } : {}),
+    // 기다림 과정(2026-12-23 LHT-092) — 주간결산 속도 바꾸기·일정 조정에서도 문으로 남게 서버에 남긴다(칸을 모르는 서버는 버린다)
+    ...(p.waitGate ? { waitGate: true } : {}),
     // 고치기에서 과정 → 진도로 바꾸면 false 가 온다 — 서버는 false 를 받아야 끈다(projectSettings partial)
     ...(p.period === false ? { period: false } : {}),
     // 큰 시험 분량·나란히(2026-11-17) — 주간결산 속도 바꾸기가 남은 시험 기간을 다시 센다. 사용자가 기간을 직접 고쳐 끊으면 0 이 간다

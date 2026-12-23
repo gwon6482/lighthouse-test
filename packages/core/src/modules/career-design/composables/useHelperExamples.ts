@@ -71,6 +71,7 @@ export function projectToExample(prep: JobPreparation, item: PrepItem, project: 
     method: project.method,
     methodDetail: {},
     ...(project.period ? { period: true } : {}),
+    ...(project.waitGate ? { waitGate: true } : {}),   // 기다림 과정(2026-12-23) — 뒤 걸음이 기다림 끝난 뒤에
     // 큰 시험(2026-11-17) — 분량과 합격자 수치. 7급처럼 PSAT 과 나란히 하는 걸음(짝의 대상)은 근거 밖 줄을 두지 않는다(오너 결정 8)
     ...(project.studyHours ? { studyHours: project.studyHours } : {}),
     ...(project.minAge ? { minAge: project.minAge } : {}),
@@ -180,6 +181,7 @@ export function helperExampleToProject(ex: HelperExample, category: ProjectCateg
     method: methodFits(category, ex.method) ? ex.method : null,
     methodDetail: methodFits(category, ex.method) ? { ...(ex.methodDetail ?? {}) } : {},
     ...(ex.period ? { period: true } : {}),
+    ...(ex.waitGate ? { waitGate: true } : {}),
     // 큰 시험 분량(2026-11-17) — 속도 고르기가 '분량 ÷ 주당 시간'으로 기간을 다시 잡는다(lib/examPace.ts)
     ...(ex.studyHours ? { studyHours: ex.studyHours } : {}),
     ...(ex.minAge ? { minAge: ex.minAge } : {}),

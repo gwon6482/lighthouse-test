@@ -51,6 +51,8 @@ export interface Project {
   // 프로젝트 종류 '과정'(2026-11-16, 진로설계 검토 정할 것 1번) — 정해진 곳에 다니는 기간(학교·실습·근무·수련).
   //   주간 할 일 없이 다니는 날 '완료' 한 번(집중모드 없음), 점검은 주간결산, 속도와 상관없이 기간 그대로. 없으면 '진도'(기본)
   period?: boolean
+  // 기다림 과정(2026-12-23 LHT-092, 서버 Project.waitGate) — 응시 자격의 기다리는 기간. 가벼운 과정이어도 자동 배치가 문으로 본다(뒤 걸음은 끝난 뒤에)
+  waitGate?: boolean
   stoppedAt?: string    // 과정을 그만둔 날('YYYY-MM-DD') — 주간결산 '그만뒀어요'
   // 날짜로 정한 프로젝트(2026-11-25, lib/projectDates.ts) — 시작일·마감일(과정은 끝나는 날) 'YYYY-MM-DD'. 둘이 함께 있을 때만 뜻이 있다.
   //   ⚠️ 계획의 startDate·endDate 와 다른 칸(서버 Project.dateStart·dateEnd). 그 날짜에 고정되고 주 수는 걸친 계획 주.
@@ -199,6 +201,7 @@ export interface HelperExample {
   method?: ProjectMethod          // 진행 방식. 없으면 사용자가 고른다
   methodDetail?: Partial<Record<MethodField, string>>
   period?: boolean                // 프로젝트 종류 '과정'(2026-11-16) — 커리큘럼은 lib/period.ts 의 periodCurriculum
+  waitGate?: boolean              // 기다림 과정(2026-12-23) — 자동 배치가 문으로 본다
   studyHours?: number             // 큰 시험 분량(2026-11-17) — Project.studyHours 로 넘어간다
   minAge?: number
   firstPassRounds?: number
