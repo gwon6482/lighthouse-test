@@ -320,6 +320,18 @@ export function restDayCountLabel(r: RestRow, today: string): string {
   if (r.kind !== 'move' || !r.to || r.dayCount == null) return ''
   return `옮기면 ${dayWord(r.to, today)} 할 일 ${r.dayCount}개`
 }
+/**
+ * 하루 쉬기 시트 목록 아래 한 줄(LHT-057 QA) — '옮기면 내일 할 일 4개 · 수요일 3개'. 옮겨 가는 날마다 한 번, 가까운 날부터.
+ * 줄마다 붙이면 같은 날로 가는 줄에 같은 합계가 되풀이돼 그 줄 하나의 결과로 읽혔다. 수가 커도 평가 말은 붙이지 않는다(진로상담)
+ */
+export function restDayCountsLabel(rows: RestRow[], today: string): string {
+  const byDay = new Map<string, number>()
+  for (const r of rows) if (r.kind === 'move' && r.to && r.dayCount != null) byDay.set(r.to, r.dayCount)
+  if (!byDay.size) return ''
+  const parts = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([to, n], i) => `${dayWord(to, today)}${i === 0 ? ' 할 일' : ''} ${n}개`)
+  return `옮기면 ${parts.join(' · ')}`
+}
 /** 가까운 날을 지나친 까닭(QA 4) — '내일은 이미 있어요' · '내일~금요일은 이미 있어요'. 지나친 날이 없으면 '' */
 export function restPassedLabel(r: RestRow, today: string): string {
   const p = r.passed ?? []
@@ -343,7 +355,8 @@ export function restNotes(lines: { why?: RestWhy; exam?: boolean }[]): string[] 
   return out
 }
 /** 한 주 횟수(QA 6) — 왼쪽 '한 주에 2번까지'(첫 주면 '첫 주에 2번까지'), 오른쪽 '이번이 1번째'('이번이 1·2번째') */
-export const restLimitLabel = (weekWord: string) => `${weekWord === '첫 주' ? '첫 주' : '한 주'}에 ${REST_PER_WEEK}번까지`
+// 첫 주도 '한 주에'(LHT-057 QA — '첫 주에 2번까지'는 둘째 주부터를 모르게 했다). 첫 주 날짜는 붙이지 않는다(진로상담)
+export const restLimitLabel = () => `한 주에 ${REST_PER_WEEK}번까지`
 export const restNthLabel = (from: number, count = 1) => `이번이 ${Array.from({ length: Math.max(1, count) }, (_, i) => from + i).join('·')}번째`
 /** 주간결산 한 줄 — '월요일은 쉬어 갔어요' · '월요일·목요일은 쉬어 갔어요'(진로상담 9) */
 export function restLine(dates: string[]): string {

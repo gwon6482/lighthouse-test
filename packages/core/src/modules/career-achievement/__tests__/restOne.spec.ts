@@ -197,9 +197,8 @@ describe('13·14. 결산 — 결과 글 · 표시 · 통계 · 첫 주', () => {
     expect(restOneStats([], ones, (id, to) => id === 'ui' && to === TUE)).toEqual({ restItems: 2, restItemsSkipped: 1, restItemsMovedDone: 1 })
   })
 
-  it('14. 첫 주 — 할 일은 첫 주에 2개까지', () => {
-    expect(REST_COPY.oneLimit('첫 주')).toBe('할 일은 첫 주에 2개까지')
-    expect(REST_COPY.oneLimit('이번 주')).toBe('할 일은 한 주에 2개까지')
+  it('14. 첫 주도 — 할 일은 한 주에 2개까지(LHT-057 QA)', () => {
+    expect(REST_COPY.oneLimit).toBe('할 일은 한 주에 2개까지')
     expect(REST_COPY.oneNth(1)).toBe('이번이 1개째')
     expect(restDoneLabel('move', TUE, MON)).toBe('내일로 옮겼어요')
   })

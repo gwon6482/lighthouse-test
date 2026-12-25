@@ -30,12 +30,14 @@
         <span class="rds__to" :class="{ 'rds__to--skip': l.skip }"><b>{{ l.label }}</b><small v-if="l.sub">{{ l.sub }}</small></span>
       </li>
     </ul>
+    <!-- 옮긴 날의 할 일 수 — 날짜마다 한 번, 가까운 날부터(LHT-057 QA — 줄마다 붙이면 그 줄 하나의 결과로 읽혔다) -->
+    <p v-if="rest.sheetCounts.value" class="rds__note">{{ rest.sheetCounts.value }}</p>
     <p v-for="n in rest.sheetNotes.value" :key="n" class="rds__note">{{ n }}</p>
     <div class="rds__nums">
       <!-- 안도 줄(2026-11-30 LHT-057 ⚑12) — 끝낸 칸이 없으면 'N일 그대로', 있으면 '끊기지 않아요'(오르는 숫자는 쓰지 않는다). 연속 달성 0이면 숨김(D7) -->
       <div v-if="streak > 0"><span>{{ REST_COPY.dayStreakLeft }}</span><b>{{ rest.streakSame.value ? REST_COPY.dayStreakSame(streak) : REST_COPY.streakKept }}</b></div>
-      <!-- '한 주에 2번까지 · 이번이 1번째'(사용성 QA 6 — '2번 중 1번째'가 '지금까지 1번'으로도 읽혔다) -->
-      <div><span>{{ restLimitLabel(weekWord) }}</span><b>{{ restNthLabel(rest.nth.value) }}</b></div>
+      <!-- '한 주에 2번까지 · 이번이 1번째'(사용성 QA 6 — '2번 중 1번째'가 '지금까지 1번'으로도 읽혔다). 첫 주도 '한 주에'(LHT-057 QA) -->
+      <div><span>{{ restLimitLabel() }}</span><b>{{ restNthLabel(rest.nth.value) }}</b></div>
     </div>
   </ConfirmSheet>
 </template>

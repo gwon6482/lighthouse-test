@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { onAccountChange } from '@/shared/auth/accountScope'
-import { appDayKeyOf, carriedOverLine, dateKeyOf, dateOfKey, type DayStartRule } from './appDay'
+import { appDayKeyOf, carriedOverLine, dateKeyOf, dateOfKey, dayTurnHourOf, type DayStartRule } from './appDay'
 
 const STORAGE_KEY = 'lh_dev_today'
 
@@ -92,7 +92,7 @@ export function getTodayKey(): string {
   return dateKeyOf(getToday())
 }
 
-/** 홈의 '아직 11월 25일(수)의 하루예요' 한 줄 — 자정 ~ 하루 시작 시각에만. 테스트 날짜를 쓰는 동안은 보이지 않는다 */
+/** 홈의 '아직 11월 25일(수)의 하루예요 · 새벽 4시에 넘어가요' 한 줄 — 자정 ~ 하루 시작 시각에만. 테스트 날짜를 쓰는 동안은 보이지 않는다 */
 export function useCarriedOverLine() {
-  return computed(() => (devDate.value ? '' : carriedOverLine(appDayKey.value, calendarKey.value)))
+  return computed(() => (devDate.value ? '' : carriedOverLine(appDayKey.value, calendarKey.value, dayTurnHourOf(dayStartRule.value, new Date()))))
 }

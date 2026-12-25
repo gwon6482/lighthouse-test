@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   restPlan, withRestDay, undoRest, restRowLabel, restDayCountLabel, restDoneLabel, restLine, nearExam, restStats, lateCandidates,
-  restPassedLabel, restNotes, restLimitLabel, restNthLabel, REST_NOTE_EXAM, REST_NOTE_PERIOD,
+  restPassedLabel, restNotes, restLimitLabel, restDayCountsLabel, restNthLabel, REST_NOTE_EXAM, REST_NOTE_PERIOD,
   restLeft, isRestDay, restNote, restFromNote, REST_PER_WEEK, type RestItem, type RestDay, type RestProject,
 } from '../lib/restDay'
 import { rebuildWeekItems } from '../lib/scheduleRebuild'
@@ -277,11 +277,23 @@ describe('사용성 QA · 진로상담 2차(11-30)', () => {
   })
 
   it('QA 6. 한 주 횟수 글', () => {
-    expect(restLimitLabel('이번 주')).toBe('한 주에 2번까지')
-    expect(restLimitLabel('첫 주')).toBe('첫 주에 2번까지')
+    // 첫 주도 '한 주에'(LHT-057 QA — '첫 주에 2번까지'가 둘째 주부터는 어떻게 되는지 모르게 읽혔다). 주에 따라 글이 바뀌지 않는다
+    expect(restLimitLabel()).toBe('한 주에 2번까지')
+    expect(restLimitLabel()).not.toContain('첫 주')
     expect(restNthLabel(1)).toBe('이번이 1번째')
     expect(restNthLabel(1, 2)).toBe('이번이 1·2번째')
     expect(restNthLabel(2, 0)).toBe('이번이 2번째')
+  })
+
+  it('QA 3. 옮긴 날의 할 일 수는 날짜마다 한 번 — 같은 날로 가는 줄이 여럿이어도 한 번만', () => {
+    // 시안 예시 — 피그마는 수요일, UI 는 내일(화). 날짜 순으로
+    expect(restDayCountsLabel(base(uxWeek(), MON).rows, MON)).toBe('옮기면 내일 할 일 3개 · 수요일 3개')
+    // 두 프로젝트가 모두 내일로 — 줄마다 같은 수가 되풀이되지 않는다
+    const both = base([P('figma', MON), P('ui', MON), R('ref', MON), R('ref', TUE)], MON)
+    expect(both.rows.filter((x) => x.kind === 'move').map((x) => x.to)).toEqual([TUE, TUE])
+    expect(restDayCountsLabel(both.rows, MON)).toBe('옮기면 내일 할 일 3개')
+    // 옮기는 줄이 없으면 빈 글
+    expect(restDayCountsLabel(base([R('ref', MON)], MON).rows, MON)).toBe('')
   })
 
   // ◇C 결산 큰 글의 사실 문장(restHeadline)은 2026-11-30 LHT-057 ⚑10-가로 지웠다 — restPrinciples.spec.ts

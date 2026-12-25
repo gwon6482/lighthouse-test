@@ -14,7 +14,7 @@ import { methodIcon } from '@/modules/career-design/composables/projectMethods'
 import { ROUTINE_COLOR, ROUTINE_TINT } from './usePlanBoard'
 import { uid } from '@/shared/utils/uid'
 import {
-  REST_PER_WEEK, nearExam, restDaysOf, restPlan, undoRest, withRestDay, restRowLabel, restDayCountLabel, restDoneLabel, restPassedLabel, restNotes,
+  REST_PER_WEEK, nearExam, restDaysOf, restPlan, undoRest, withRestDay, restRowLabel, restDayCountLabel, restDayCountsLabel, restDoneLabel, restPassedLabel, restNotes,
   isRestDay, lateCandidates, restLeft, restLine, restStats, streakKeptThrough, restLimitLabel, restNthLabel,
   REST_ITEMS_PER_WEEK, restItemsOf, restOnesOn, restOnePlan, withRestOne, undoRestOne, chainOnes, restOneStats, restOneResult, restRecs, finalTo, dowOfKey,
   type RestItem, type RestProject, type RestWhy, type RestOne,
@@ -89,13 +89,15 @@ export function useRestDay(board: Board) {
     return { icon: (p && methodIcon(p.method)) || 'ui-target', chip: { color: c, background: `color-mix(in srgb, ${c} 14%, white)` } }
   }
 
-  /** 시트의 줄 — 이름(+ '내일은 이미 있어요') + '토요일에 해요' + 둘째 줄 '옮기면 토요일 할 일 3개' */
+  /** 시트의 줄 — 이름(+ '내일은 이미 있어요') + '토요일에 해요'. 옮긴 날의 할 일 수는 목록 아래 한 번(sheetCounts — LHT-057 QA) */
   const sheetLines = computed<RestLine[]>(() => (preview.value?.rows ?? []).map((r) => ({
     key: `${r.item.itemType}:${r.item.itemId}`, type: typeOf(r.item.itemType, r.item.itemId), id: r.item.itemId,
-    name: nameOf(r.item.itemType, r.item.itemId), label: restRowLabel(r, todayKey.value), sub: restDayCountLabel(r, todayKey.value),
+    name: nameOf(r.item.itemType, r.item.itemId), label: restRowLabel(r, todayKey.value), sub: '',
     passed: restPassedLabel(r, todayKey.value), skip: r.kind === 'skip', why: r.why, exam: r.exam,
     ...chipOf(r.item.itemType, r.item.itemId),
   })))
+  /** 목록 아래 한 줄 — '옮기면 내일 할 일 4개 · 수요일 3개'(옮기는 줄이 없으면 '') */
+  const sheetCounts = computed(() => restDayCountsLabel(preview.value?.rows ?? [], todayKey.value))
   /** 목록 아래 한 줄씩 — 시험 걸음·과정 칸이 있을 때만(진로상담 ◇B) */
   const sheetNotes = computed(() => restNotes(sheetLines.value))
   /** 시트 맨 위 시험 줄(⚑10) */
@@ -245,8 +247,8 @@ export function useRestDay(board: Board) {
         : null,
       // 횟수 — 하루 쉬기로 이어지는 때는 하루 쉬기의 횟수
       limit: state === 'day' || state === 'dayUsed'
-        ? { left: restLimitLabel(board.weekWord.value), right: restNthLabel(used.value + 1) }
-        : { left: REST_COPY.oneLimit(board.weekWord.value), right: REST_COPY.oneNth(restItems.value.length + 1) },
+        ? { left: restLimitLabel(), right: restNthLabel(used.value + 1) }
+        : { left: REST_COPY.oneLimit, right: REST_COPY.oneNth(restItems.value.length + 1) },
     }
   }
 
@@ -324,7 +326,7 @@ export function useRestDay(board: Board) {
 
   const one = { menuOf, restOne, undoOne, tidyOnes, restedLines, weekReviewed, used: computed(() => restItems.value.length) }
 
-  return { used, footer, sheetLines, sheetNotes, exam, streakSame, nth, cardLines, cardNotes, restNow, undoToday, restToday: board.restToday, one }
+  return { used, footer, sheetLines, sheetCounts, sheetNotes, exam, streakSame, nth, cardLines, cardNotes, restNow, undoToday, restToday: board.restToday, one }
 }
 
 // ── 주간결산(4-1 ④⑤) — 요일 줄의 쉬어 간 날 · 한 줄 · '쉬어 간 날 빼고' · 지나간 날 바꾸기 · 통계 칸 ──

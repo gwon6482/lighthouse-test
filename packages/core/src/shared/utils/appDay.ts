@@ -91,10 +91,16 @@ export function dayStartLabel(hour: number): string {
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
 /**
  * 달력은 이미 다음 날인데 앱은 아직 전날의 하루일 때(자정 ~ 하루 시작 시각) 홈에 보일 한 줄. 아니면 ''.
- * 예: '아직 11월 25일(수)의 하루예요'
+ * turnHour = 지금 하루가 끝나는 시각(dayTurnHourOf). 예: '아직 11월 25일(수)의 하루예요 · 새벽 4시에 넘어가요'(LHT-057 QA)
  */
-export function carriedOverLine(appKey: string, calendarKey: string): string {
+export function carriedOverLine(appKey: string, calendarKey: string, turnHour: number): string {
   if (!KEY_RE.test(appKey) || !(appKey < calendarKey)) return ''
   const d = dateOfKey(appKey)
-  return `아직 ${d.getMonth() + 1}월 ${d.getDate()}일(${DOW[d.getDay()]})의 하루예요`
+  return `아직 ${d.getMonth() + 1}월 ${d.getDate()}일(${DOW[d.getDay()]})의 하루예요 · ${dayStartLabel(turnHour)}에 넘어가요`
+}
+
+/** 지금 하루가 끝나는 시각 — 바꾼 시각이 아직 적용 전이면(다음 하루부터) 옛 하루를 끝내는 시각(since), 아니면 계정의 하루 시작 시각 */
+export function dayTurnHourOf(rule: DayStartRule | null | undefined, now: Date): number {
+  if (rule?.since && dayStartPending(rule, now)) return new Date(rule.since).getHours()
+  return dayStartHourOf(rule)
 }

@@ -78,9 +78,10 @@ describe('바꾼 시각은 다음 하루부터', () => {
 
 describe('홈의 한 줄', () => {
   it('달력이 앞서 있을 때만', () => {
-    expect(carriedOverLine('2026-11-25', '2026-11-26')).toBe('아직 11월 25일(수)의 하루예요')
-    expect(carriedOverLine('2026-12-31', '2027-01-01')).toBe('아직 12월 31일(목)의 하루예요')
-    expect(carriedOverLine('2026-11-26', '2026-11-26')).toBe('')
+    // 넘어가는 시각을 함께(LHT-057 QA — 새벽 4시 기준이 안 보였다)
+    expect(carriedOverLine('2026-11-25', '2026-11-26', 4)).toBe('아직 11월 25일(수)의 하루예요 · 새벽 4시에 넘어가요')
+    expect(carriedOverLine('2026-12-31', '2027-01-01', 6)).toBe('아직 12월 31일(목)의 하루예요 · 새벽 6시에 넘어가요')
+    expect(carriedOverLine('2026-11-26', '2026-11-26', 4)).toBe('')
   })
 })
 
@@ -104,12 +105,27 @@ describe('getToday — 정해 둔 때에만 다시 센다', () => {
     refreshAppDay()
     const line = useCarriedOverLine()
     expect(getTodayKey()).toBe('2026-11-25')
-    expect(line.value).toBe('아직 11월 25일(수)의 하루예요')
+    expect(line.value).toBe('아직 11월 25일(수)의 하루예요 · 새벽 4시에 넘어가요')
     vi.setSystemTime(at('2026-11-26T04:05:00'))
     expect(getTodayKey()).toBe('2026-11-25') // 화면을 쓰는 도중에는 바뀌지 않는다
     refreshAppDay() // 앱으로 돌아옴·홈으로 옴
     expect(getTodayKey()).toBe('2026-11-26')
     expect(line.value).toBe('')
+  })
+
+  it('한 줄의 넘어가는 시각 — 지금 하루를 끝내는 시각(바꾸는 중이면 옛 시각, 설정을 바꾸면 따라감)', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(at('2026-11-27T01:10:00'))
+    // 4시 → 2시로 바꿨고 11/27 하루부터 적용 — 11/26 하루는 옛 시각 4시에 끝난다
+    setDayStartRule({ hour: 2, from: '2026-11-27', since: at('2026-11-27T04:00:00').toISOString() })
+    const line = useCarriedOverLine()
+    expect(line.value).toBe('아직 11월 26일(목)의 하루예요 · 새벽 4시에 넘어가요')
+    setDayStartRule({ hour: 6 })
+    expect(line.value).toBe('아직 11월 26일(목)의 하루예요 · 새벽 6시에 넘어가요')
+    // 자정이면 줄이 뜨지 않는다 — '새벽 0시'가 나올 자리가 없다
+    setDayStartRule({ hour: 0 })
+    expect(line.value).toBe('')
+    expect(carriedOverLine('2026-11-25', '2026-11-26', 0)).not.toContain('새벽 0시')
   })
 
   it('계정 설정을 받으면 그 시각으로, 계정이 바뀌면 기본으로', () => {

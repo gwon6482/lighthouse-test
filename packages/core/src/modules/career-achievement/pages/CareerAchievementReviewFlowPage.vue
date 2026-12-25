@@ -219,7 +219,7 @@
           </label>
         </li>
       </ul>
-      <p class="wv-late-nums"><span>{{ restLimitLabel('') }}</span><b>{{ restNthLabel(rest.used.value + 1, latePick.length) }}</b></p>
+      <p class="wv-late-nums"><span>{{ restLimitLabel() }}</span><b>{{ restNthLabel(rest.used.value + 1, latePick.length) }}</b></p>
     </ConfirmSheet>
   </div>
 </template>

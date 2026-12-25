@@ -44,7 +44,7 @@ export const REST_COPY = {
   oneMenuResume: '이어 하기',
   oneMenuClose: '닫기',
   /** 하루 쉬기의 '번'과 헷갈리지 않게 '개'(⚑5) */
-  oneLimit: (weekWord: string) => `할 일은 ${weekWord === '첫 주' ? '첫 주' : '한 주'}에 2개까지`,
+  oneLimit: '할 일은 한 주에 2개까지',   // 첫 주도 같은 글(LHT-057 QA)
   oneNth: (n: number) => `이번이 ${n}개째`,
   oneUsed: '이번 주에 모두 썼어요',
   dayUsedAll: '이번 주 쉬어 가기를 모두 썼어요',
