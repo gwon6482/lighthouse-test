@@ -157,9 +157,10 @@ $rest-ink: #1F6FA3;
 
 // 주간결산 모아보기
 .rvl-back { width: 36px; height: 36px; margin: -6px 0 -6px -10px; border: 0; background: none; display: grid; place-items: center; font-size: 22px; cursor: pointer; align-self: center; }
-.rvl { list-style: none; margin: 0; padding: $space-lg $space-lg 0; display: grid; gap: $space-md; }
+.rvl { list-style: none; margin: 0; padding: $space-lg $space-lg 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: $space-md; }
 .rvl-card {
-  display: grid; gap: 12px; padding: 16px; border-radius: $radius-card; background: $color-surface;
+  // 열을 minmax(0, 1fr)로 — 긴 항목 이름(말줄임)이 카드 폭을 밀어 가로로 넘치지 않게(2026-12-28 스테이징 실계정에서 발견)
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border-radius: $radius-card; background: $color-surface;
   &__head { display: flex; align-items: center; gap: 8px; strong { font-size: 16px; } span { font-size: $fs-xs; color: $color-text-secondary; font-variant-numeric: tabular-nums; } }
   &__stars { margin-left: auto; display: inline-flex; gap: 1px; font-size: 13px; color: $color-border-strong; .on { color: #F5A524; } }
   &__head &__skip { margin-left: auto; color: $color-text-tertiary; } // 결산을 건너뛴 주 — 별 자리에
@@ -178,7 +179,7 @@ $rest-ink: #1F6FA3;
 @media (prefers-reduced-motion: reduce) { .rvl-card__chev { transition: none; } }
 
 // 펼친 칸 — 결산 1단계 요일 줄·쉬어 간 할 일을 카드 폭에 맞춰 줄인다(320 폭에서 7칸이 넘치지 않게)
-.rvl-more { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid $color-border;
+.rvl-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 12px; border-top: 1px solid $color-border;
   .wv-days { padding: 0; gap: 2px; grid-template-columns: repeat(7, minmax(0, 1fr)); background: none; }
   .wv-day { gap: 4px; }
   .wv-day__mark { width: 32px; height: 32px; }
