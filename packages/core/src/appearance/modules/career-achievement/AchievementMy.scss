@@ -179,6 +179,14 @@
 
 // ── 로그(2026-11-30 #98 — 달마다 넘기기 + 날짜로 묶은 한 줄 목록) ──
 .rc-body { display: grid; gap: 10px; padding: 12px $space-md 0; }
+// 로그 탭 맨 위 '주간결산 모아보기 · n주'(2026-12-28 LHT-057 QA 1·2)
+.rc-reviews { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border-radius: 14px; background: $color-surface; color: $color-text; text-decoration: none;
+  &__icon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: $color-primary-tint; color: $amber-700; font-size: 16px; }
+  &__title { flex: 1; min-width: 0; font-size: $fs-sm; font-weight: $fw-bold; }
+  &__n { flex: none; font-size: $fs-xs; color: $color-text-secondary; font-variant-numeric: tabular-nums; }
+  &__chev { flex: none; font-size: 16px; color: $color-text-tertiary; }
+  &:focus-visible { outline: 2px solid $color-info-dark; outline-offset: 2px; }
+}
 .rc-mbar {
   display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 2px 0; border-radius: 16px; background: $color-surface;
   &__mid { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 4px 0; }

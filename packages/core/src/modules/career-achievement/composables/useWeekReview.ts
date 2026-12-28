@@ -3,8 +3,6 @@
 // ⚠️ 시안: 평가·템포 변경은 아직 저장하지 않는다(4단계 API 작업 때). 단계를 오가도 값이 남게 모듈 상태로 둔다.
 import { computed, reactive, ref, watch } from 'vue'
 import { usePlanBoard } from './usePlanBoard'
-import { useAchievementEntries } from './useAchievementEntries'
-import { minutesByKind, minutesSplitLine } from '../lib/focusLog'
 import { computeWeekRangeContaining, parseDateKey, toDateKey } from './useWeeklySchedule'
 import { weekOfDate, projectStartWeek, planWeekCount, weekDateRange, duringOwners } from '@/modules/career-design/composables/usePlanTimeline'
 import { weekEntriesOf } from '@/modules/career-design/composables/useProjectCurriculum'
@@ -22,9 +20,9 @@ import { allItemsDone, examAfterChange, examDateOf, type ExamSlot } from '@/modu
 import { datedFlips, datedSpanOf, newFlips, type DatedFlip } from '@/modules/career-design/lib/projectDates'
 import { useCurriculumCompletion } from './useCurriculumCompletion'
 import { useAuthStore } from '@/shared/stores/auth'
-import { isRestDay, restDaysOf, dayTally, REVIEW_CALC } from '../lib/restDay'
+import { REVIEW_CALC } from '../lib/restDay'
 import { REST_COPY } from '../lib/restCopy'
-import { useRestReview } from './useRestDay'
+import { useWeekRecap } from './useWeekRecap'
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -82,7 +80,6 @@ export interface PeriodCard {
 
 export function useWeekReview() {
   const board = usePlanBoard()
-  const { feedSorted, entries } = useAchievementEntries()
   const { plan, today } = board
   const { isItemDone } = useCurriculumCompletion()
   const auth = useAuthStore()
@@ -107,45 +104,8 @@ export function useWeekReview() {
   const rangeLabel = computed(() => (range.value ? `${fmt(range.value.weekStart)} ~ ${fmt(range.value.weekEnd)}` : ''))
 
   // ── 1. 이번 주 성과 ──
-  // 쉬어 간 날(2026-11-30 #107) — 그날 남은 칸이 없으면 'off'(파란 바탕 + 찻잔). 달성률 계산은 그대로(옮기고 뺀 칸이 저절로 따라온다)
-  const restWeek = computed(() => restDaysOf(board.schedules.value.find((s) => s.weekStart === range.value?.weekStart)))
-  const days = computed(() => {
-    const r = range.value
-    if (!r) return []
-    const out: { key: string; dow: string; date: number; planned: number; done: number; state: 'all' | 'part' | 'none' | 'rest' | 'before' | 'off' }[] = []
-    const d = parseDateKey(r.weekStart)!
-    for (let i = 0; toDateKey(d) <= r.weekEnd && i < 14; i++) { // 1주차는 7~13일
-      const key = toDateKey(d)
-      const items = board.itemsOn(d)
-      const done = items.filter((it) => board.itemDone(it, key)).length
-      const before = !!plan.value && key < plan.value.startDate
-      out.push({
-        key, dow: DOW[d.getDay()]!, date: d.getDate(), planned: items.length, done,
-        state: before ? 'before' : isRestDay(restWeek.value, key) && done >= items.length ? 'off' : !items.length ? 'rest' : done >= items.length ? 'all' : done ? 'part' : 'none',
-      })
-      d.setDate(d.getDate() + 1)
-    }
-    return out
-  })
-  const rest = useRestReview(board, range, days)   // 한 줄 · '쉬어 간 날 빼고' · 지나간 날 바꾸기 · 통계 칸(#107)
-  const planned = computed(() => days.value.reduce((n, x) => n + x.planned, 0))
-  const done = computed(() => days.value.reduce((n, x) => n + x.done, 0))
-  const percent = computed(() => (planned.value ? Math.round((done.value / planned.value) * 100) : 0))
-  // '다 해낸 날'(R6 · 2026-11-30 LHT-057) — 쉰 칸을 뺀 뒤 칸이 남은 날이 분모, 지나간 날 바꾸기 날은 빼고 센다(lib/restDay dayTally — 모아보기와 같은 함수)
-  const tally = computed(() => dayTally(days.value.map((x) => ({ ...x, before: x.state === 'before' })), restWeek.value))
-  const fullDays = computed(() => tally.value.fullDays)
-  const workDays = computed(() => tally.value.workDays)
-  const weekEntries = computed(() => {
-    void entries.value
-    const r = range.value
-    // 프로젝트 · 집중으로 남긴 루틴 · 바로 집중(2026-11-26 집중모드 넓히기 — 오너 결정 3·6). 완료 수·%는 위 days 로 따로 센다
-    return r ? feedSorted().filter((e) => e.date >= r.weekStart && e.date <= r.weekEnd) : []
-  })
-  const minutesBy = computed(() => minutesByKind(weekEntries.value))
-  const minutes = computed(() => Math.round(minutesBy.value.total))
-  // '쌓은 시간' 아래 한 줄 — 둘 이상일 때만('프로젝트 5시간 40분 · 루틴 1시간 58분 · 바로 집중 42분')
-  const minutesSplit = computed(() => minutesSplitLine(minutesBy.value))
-  const photos = computed(() => weekEntries.value.filter((e) => e.photoUrl).length)
+  // 요일 줄·쉬어 간 날/할 일·끝낸 항목·쌓은 시간 — 모아보기 펼친 칸과 같은 계산(useWeekRecap, 2026-12-28)
+  const { days, rest, planned, done, percent, fullDays, workDays, minutes, minutesSplit, photos, weekGain } = useWeekRecap(board, range, weekNo)
   // 쉬어 간 주도 쉬지 않은 주와 같은 등급 문장(2026-11-30 LHT-057 ⚑10-가 — 쉬어 간 칸을 뺀 달성률로 고른다).
   // 쉬어 간 날은 요일 줄 아래 한 줄로 따로 밝힌다(rest.line). 맨 위 등급은 '이번 주도 끝까지 해냈어요!'(R3)
   const headline = computed(() => {
@@ -160,21 +120,6 @@ export function useWeekReview() {
 
   // ── 2. 전체 계획에서의 성장 ──
   const progress = board.progress
-  const weekGain = computed(() => {
-    const pl = plan.value; const wk = weekNo.value
-    if (!pl || !wk) return { items: [] as { project: string; color: string; text: string }[], count: 0, placed: 0 }
-    const items: { project: string; color: string; text: string }[] = []
-    // 이번 주에 놓인 커리큘럼 항목 수 — 0이면 '이번 주는 배치된 할 일이 없어요'(2026-12-10 오너: 대학 입학 전 빈 주·날짜 프로젝트 앞 빈 주)
-    let placed = 0
-    for (const p of pl.projects) {
-      const sw = projectStartWeek(pl.timeline, p.id)
-      if (sw === null) continue
-      const cw = p.curriculum?.find((c) => sw + c.week - 1 === wk)
-      if (!cw) continue
-      weekEntriesOf(cw).forEach((text, i) => { placed++; if (board.isItemDone(p.id, cw.week, i)) items.push({ project: p.name, color: categoryColor(p.category), text }) })
-    }
-    return { items, count: items.length, placed }
-  })
   // 놓인 커리큘럼 항목도 계획한 칸도 없는 주 — 1쪽 큰 글·2쪽 제목·2쪽 빈 글이 함께 쓴다
   const emptyWeek = computed(() => !weekGain.value.placed && !planned.value)
   const beforePercent = computed(() => {

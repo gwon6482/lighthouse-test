@@ -19,6 +19,13 @@
       </template>
 
       <div v-else class="rc-body">
+        <!-- 하루 기록(로그)과 주 기록(결산)을 한곳에서(2026-12-28 LHT-057 QA 1·2 정할 것 4) — 결산(마친 주·건너뛴 주)이 하나도 없으면 숨긴다 -->
+        <RouterLink v-if="reviewCount" :to="{ name: 'Career Achievement Reviews' }" class="rc-reviews" :aria-label="`주간결산 모아보기 · ${reviewCount}주`">
+          <span class="rc-reviews__icon" aria-hidden="true"><AppIcon name="ui-weekly-review" /></span>
+          <b class="rc-reviews__title">주간결산 모아보기</b>
+          <span class="rc-reviews__n">{{ reviewCount }}주</span>
+          <AppIcon name="ui-chevron-right" class="rc-reviews__chev" />
+        </RouterLink>
         <div class="rc-mbar">
           <button type="button" class="rc-mbar__arrow rc-mbar__arrow--prev" aria-label="이전 달" :disabled="!hasPrev" @click="go(-1)">
             <AppIcon name="ui-chevron-right" />
@@ -122,6 +129,8 @@ import {
 import { ROUTINE_COLOR } from '../composables/usePlanBoard'
 import type { AchievementEntry } from '../composables/useAchievementEntries'
 import { getTodayKey } from '@/shared/utils/dev-date'
+import { fetchWeeklyReviews, type WeeklyReviewDto } from '../achievement.api'
+import { reviewWeeks } from '../lib/reviewWeeks'
 
 const store = useAchievementStore()
 const route = useRoute()
@@ -194,7 +203,14 @@ const cardColor = (e: AchievementEntry) => (e.itemType === 'free' ? FREE_COLOR :
 const projectName = (id?: string) => (id ? store.plan?.projects.find((p) => p.id === id)?.name ?? '' : '')
 const lineOf = (e: AchievementEntry) => (e.itemType === 'free' ? { text: '', more: 0 } : recordLine(textOf(e)))
 
+// 맨 위 '주간결산 모아보기 · n주' — 모아보기 목록과 같은 함수로 센다(lib/reviewWeeks)
+const reviews = ref<WeeklyReviewDto[]>([])
+const reviewCount = computed(() => reviewWeeks(store.plan, reviews.value, todayKey.value).length)
+
 onMounted(async () => {
   try { await store.loadActivePlan() } finally { loading.value = false }
+  const planId = store.plan?.planId
+  // 못 받으면 마친 결산만 빠지고 건너뛴 주는 그대로 센다(줄 하나라 화면을 막지 않는다)
+  if (planId) reviews.value = await fetchWeeklyReviews(planId).catch(() => [])
 })
 </script>

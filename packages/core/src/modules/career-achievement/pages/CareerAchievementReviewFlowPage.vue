@@ -42,19 +42,7 @@
           </div>
           <span class="wv-hero__sub">계획한 {{ planned }}개 중 {{ done }}개 완료</span>
         </div>
-        <ul class="wv-days">
-          <li v-for="d in days" :key="d.key" class="wv-day" :class="`wv-day--${d.state}`">
-            <span class="wv-day__dow">{{ d.dow }}</span>
-            <span class="wv-day__mark">
-              <AppIcon v-if="d.state === 'off'" name="ui-free" />
-              <AppIcon v-else-if="d.state === 'all'" name="ui-check" />
-              <template v-else-if="d.state === 'part'">{{ d.done }}/{{ d.planned }}</template>
-              <template v-else-if="d.state === 'rest' || d.state === 'before'">–</template>
-              <AppIcon v-else name="ui-close" />
-            </span>
-            <span class="wv-day__date">{{ d.date }}</span>
-          </li>
-        </ul>
+        <WeekDayStrip :days="days" />
         <!-- 쉬어 간 날(#107) — '월요일은 쉬어 갔어요' · 못 한 지난 날이 있으면 바꾸기(⚑9) -->
         <!-- 큰 글과 상관없이 늘 보인다. 연속 달성이 그 주의 쉬어 간 날을 지나 이어졌으면 ' · 연속 달성은 이어졌어요'(2026-11-30 LHT-057 ⚑12 · ◇H) -->
         <div v-if="rest.line.value || rest.lateDays.value.length" class="wv-rest">
@@ -62,17 +50,7 @@
           <button v-if="rest.lateDays.value.length" type="button" class="wv-rest__link" @click="openLate">쉬어 간 날이 있었나요?</button>
         </div>
         <!-- 쉬어 간 할 일(LHT-057 ⚑7) — 이름 · '월요일 할 일' · 결과. 하나 쉬기만 있는 주는 맨 아래 '연속 달성은 이어졌어요'(한 주에 한 번 — D7) -->
-        <section v-if="rest.oneLines.value.length" class="wv-one" :aria-label="REST_COPY.oneReviewGroup(rest.oneLines.value.length)">
-          <p class="wv-one__head">{{ REST_COPY.oneReviewGroup(rest.oneLines.value.length) }}</p>
-          <ul class="wv-one__list">
-            <li v-for="l in rest.oneLines.value" :key="l.key" class="wv-one__row">
-              <span class="wv-one__chip" :style="l.chip"><AppIcon :name="l.icon" /></span>
-              <span class="wv-one__name"><span>{{ l.name }}</span><small>{{ l.from }}</small></span>
-              <span class="wv-one__res" :class="{ 'wv-one__res--quiet': l.kind !== 'did' }">{{ l.text }}<small v-if="l.missed"> · {{ REST_COPY.oneMissed }}</small></span>
-            </li>
-          </ul>
-          <p v-if="!rest.line.value && rest.streakKept.value" class="wv-one__kept">{{ REST_COPY.streakKeptLine }}</p>
-        </section>
+        <RestOneGroup :lines="rest.oneLines.value" :kept="!rest.line.value && rest.streakKept.value" />
         <div class="wv-stats">
           <div><strong>{{ fullDays }}<small>/{{ workDays }}일</small></strong><span>다 해낸 날</span></div>
           <div><strong>{{ streak }}일</strong><span>연속 달성</span></div>
@@ -196,6 +174,8 @@
           </li>
         </ul>
         <button type="button" class="wv-link" @click="router.push({ name: 'Career Achievement Weekly Schedule' })">일정 조정하기 <AppIcon name="ui-chevron-right" /></button>
+        <!-- 지난 결산 다시 보기(2026-12-28 LHT-057 QA 1·2) — 뒤로 오면 이 단계, 고른 값은 모듈 상태(reviewDraft)라 그대로 -->
+        <button type="button" class="wv-link" @click="router.push({ name: 'Career Achievement Reviews' })">지난 결산 모아보기 <AppIcon name="ui-chevron-right" /></button>
       </section>
     </main>
 
@@ -234,6 +214,8 @@ import { examDateOf, mdPlain } from '@/modules/career-design/lib/examDate'
 import { COPY } from '@/modules/career-design/lib/examDateRules'
 import PeriodReviewCard from '../components/PeriodReviewCard.vue'
 import RoutineReviewCard from '../components/RoutineReviewCard.vue'
+import WeekDayStrip from '../components/WeekDayStrip.vue'
+import RestOneGroup from '../components/RestOneGroup.vue'
 import { weekDateRange } from '@/modules/career-design/composables/usePlanTimeline'
 import { parsePlanDate, daysBetween } from '../lib/planBoard'
 import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'

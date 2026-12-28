@@ -16,26 +16,35 @@
     </p>
 
     <ul v-else class="rvl">
-      <li v-for="r in rows" :key="r.weekStart" class="rvl-card">
-        <div class="rvl-card__head">
+      <li v-for="r in rows" :key="r.weekStart" class="rvl-card" :class="{ 'rvl-card--open': isOpen(r.weekStart) }">
+        <!-- 누르면 그 자리에서 펼쳐요(2026-12-28 LHT-057 QA 1·2 정할 것 1) — 여러 장 펼쳐 둘 수 있고, 펼친 상태는 기억하지 않는다 -->
+        <button type="button" class="rvl-card__toggle" :aria-expanded="isOpen(r.weekStart)" :aria-controls="detailId(r)" @click="toggle(r.weekStart)">
+        <span class="rvl-card__head">
           <strong>{{ r.weekNo ? `${r.weekNo}주차` : '한 주' }}</strong>
           <span>{{ range(r) }}</span>
           <span v-if="r.review" class="rvl-card__stars" :aria-label="`만족도 ${r.review.satisfaction}`"><AppIcon v-for="n in 5" :key="n" name="ui-star" :class="{ on: n <= (r.review.satisfaction ?? 0) }" /></span>
           <span v-else class="rvl-card__skip">결산 안 함</span>
-        </div>
-        <div class="rvl-card__nums">
-          <div><b>{{ r.percent }}%</b><small>완료<em v-if="r.restLabel" class="rvl-card__rest">{{ r.restLabel }}</em></small></div>
-          <div><b>{{ r.progressBefore }}→{{ r.progressAfter }}%</b><small>전체 진행</small></div>
-          <div><b>{{ r.fullDays }}/{{ r.workDays }}일</b><small>다 해낸 날</small></div>
-        </div>
+          <AppIcon name="ui-chevron-right" class="rvl-card__chev" aria-hidden="true" />
+        </span>
+        <span class="rvl-card__nums">
+          <span><b>{{ r.percent }}%</b><small>완료<em v-if="r.restLabel" class="rvl-card__rest">{{ r.restLabel }}</em></small></span>
+          <span><b>{{ r.progressBefore }}→{{ r.progressAfter }}%</b><small>전체 진행</small></span>
+          <span><b>{{ r.fullDays }}/{{ r.workDays }}일</b><small>다 해낸 날</small></span>
+        </span>
         <template v-if="r.review">
-          <p v-if="r.review.note" class="rvl-card__note">{{ r.review.note }}</p>
-          <p v-if="r.review.pledge" class="rvl-card__pledge"><AppIcon name="ui-target" /> {{ r.review.pledge }}</p>
-          <p v-if="r.review.paceTo && r.review.paceFrom && r.review.paceTo !== r.review.paceFrom" class="rvl-card__pace">
+          <span v-if="r.review.note" class="rvl-card__note">{{ r.review.note }}</span>
+          <span v-if="r.review.pledge" class="rvl-card__pledge"><AppIcon name="ui-target" /> {{ r.review.pledge }}</span>
+          <span v-if="r.review.paceTo && r.review.paceFrom && r.review.paceTo !== r.review.paceFrom" class="rvl-card__pace">
             속도 {{ paceTitle(r.review.paceFrom) }} → <b>{{ paceTitle(r.review.paceTo) }}</b>
             <template v-if="r.review.endDateFrom && r.review.endDateTo"> · 완료 예정 {{ md(r.review.endDateFrom) }} → {{ md(r.review.endDateTo) }}</template>
-          </p>
+          </span>
         </template>
+        </button>
+        <ReviewWeekDetail
+          v-if="isOpen(r.weekStart)" :id="detailId(r)" :board="board"
+          :week-start="r.weekStart" :week-end="r.weekEnd" :week-no="r.weekNo"
+          :saved-streak="r.review ? (r.review.stats.streak ?? null) : null"
+        />
       </li>
     </ul>
   </div>
@@ -48,12 +57,13 @@ import AppIcon from '@/shared/components/AppIcon.vue'
 import { safeBack } from '@/shared/utils/navigation'
 import { fetchWeeklyReviews, type WeeklyReviewDto } from '../achievement.api'
 import { paceByKey } from '@/modules/career-design/composables/usePlanPace'
-import { weekDateRange, weekOfDate } from '@/modules/career-design/composables/usePlanTimeline'
 import { usePlanBoard } from '../composables/usePlanBoard'
 import { parseDateKey, toDateKey } from '../composables/useWeeklySchedule'
 import { progressUpToWeek } from '../lib/planBoard'
 import { dayTally, restDaysOf, restItemsOf } from '../lib/restDay'
 import { REST_COPY } from '../lib/restCopy'
+import { reviewWeeks } from '../lib/reviewWeeks'
+import ReviewWeekDetail from '../components/ReviewWeekDetail.vue'
 
 interface Row {
   weekStart: string; weekEnd: string; weekNo: number | null
@@ -104,29 +114,30 @@ function computedRow(weekNo: number, weekStart: string, weekEnd: string): Row {
   }
 }
 
-// 지나간 주(끝난 주) + 마친 결산(이번 주를 미리 결산했을 수 있다) — 최신 주가 위
-const rows = computed<Row[]>(() => {
-  const pl = plan.value
-  if (!pl?.startDate) return []
-  const done = new Map(reviews.value.filter((r) => r.completedAt).map((r) => [r.weekStart, r]))
-  const out: Row[] = []
-  const last = weekOfDate(pl.startDate, parseDateKey(todayKey.value)!, pl.reviewDay) ?? 0
-  for (let w = 1; w <= last; w++) {
-    const wr = weekDateRange(pl.startDate, w, pl.reviewDay)
-    if (!wr) continue
-    if (!done.has(wr.start) && wr.end < todayKey.value) out.push(computedRow(w, wr.start, wr.end))
+// 마친 결산은 저장된 값 그대로(카드 위 숫자 — 2026-12-28 정할 것 3)
+function savedRow(r: WeeklyReviewDto): Row {
+  return {
+    weekStart: r.weekStart, weekEnd: r.weekEnd, weekNo: r.weekNo,
+    percent: r.stats.percent, progressBefore: r.stats.progressBefore, progressAfter: r.stats.progressAfter,
+    fullDays: r.stats.fullDays, workDays: r.stats.workDays, review: r,
+    restLabel: REST_COPY.excluded((r.stats.restDays ?? 0) > 0, (r.stats.restItemsSkipped ?? 0) > 0),
   }
-  // 마친 결산은 저장된 값 그대로 — 주 기준이 바뀌기 전(2026-10-30 이전) 결산도 빠지지 않게 따로 넣는다
-  for (const r of done.values()) {
-    out.push({
-      weekStart: r.weekStart, weekEnd: r.weekEnd, weekNo: r.weekNo,
-      percent: r.stats.percent, progressBefore: r.stats.progressBefore, progressAfter: r.stats.progressAfter,
-      fullDays: r.stats.fullDays, workDays: r.stats.workDays, review: r,
-      restLabel: REST_COPY.excluded((r.stats.restDays ?? 0) > 0, (r.stats.restItemsSkipped ?? 0) > 0),
-    })
-  }
-  return out.sort((a, b) => b.weekStart.localeCompare(a.weekStart))
-})
+}
+
+// 지나간 주(끝난 주) + 마친 결산 — 최신 주가 위(lib/reviewWeeks — 로그 탭 'n주'와 같은 목록)
+const rows = computed<Row[]>(() => reviewWeeks(plan.value, reviews.value, todayKey.value)
+  .map((w) => (w.review ? savedRow(w.review) : computedRow(w.weekNo!, w.weekStart, w.weekEnd))))
+
+// 펼친 카드(정할 것 1) — 처음엔 모두 접힘, 기억하지 않는다
+const open = ref<ReadonlySet<string>>(new Set())
+const isOpen = (weekStart: string) => open.value.has(weekStart)
+function toggle(weekStart: string) {
+  const next = new Set(open.value)
+  if (next.has(weekStart)) next.delete(weekStart)
+  else next.add(weekStart)
+  open.value = next
+}
+const detailId = (r: Row) => `rvl-more-${r.weekStart}`
 
 onMounted(async () => {
   try {

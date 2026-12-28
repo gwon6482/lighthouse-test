@@ -163,12 +163,33 @@ $rest-ink: #1F6FA3;
   &__head { display: flex; align-items: center; gap: 8px; strong { font-size: 16px; } span { font-size: $fs-xs; color: $color-text-secondary; font-variant-numeric: tabular-nums; } }
   &__stars { margin-left: auto; display: inline-flex; gap: 1px; font-size: 13px; color: $color-border-strong; .on { color: #F5A524; } }
   &__head &__skip { margin-left: auto; color: $color-text-tertiary; } // 결산을 건너뛴 주 — 별 자리에
-  &__nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-    div { display: grid; gap: 2px; padding: 10px; border-radius: $radius-md; background: $color-surface-alt; }
+  &__nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+    > span { display: grid; gap: 2px; padding: 10px; border-radius: $radius-md; background: $color-surface-alt; }
     b { font-size: $fs-md; font-variant-numeric: tabular-nums; } small { font-size: 11px; color: $color-text-secondary; } }
-  &__note { margin: 0; font-size: $fs-sm; line-height: 1.5; }
+  &__note { display: block; margin: 0; font-size: $fs-sm; line-height: 1.5; }
   &__pledge { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 10px; border-radius: $radius-md; background: $color-primary-tint; font-size: $fs-xs; font-weight: $fw-semibold; }
-  &__pace { margin: 0; font-size: $fs-xs; color: #C2410C; b { font-weight: $fw-bold; } }
+  &__pace { display: block; margin: 0; font-size: $fs-xs; color: #C2410C; b { font-weight: $fw-bold; } }
+  // 누르면 펼쳐요(2026-12-28 LHT-057 QA 1·2) — 카드 위쪽 전체가 버튼, 별(또는 '결산 안 함') 옆 꺾쇠
+  &__toggle { display: grid; gap: 12px; width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+    &:focus-visible { outline: 2px solid $color-info-dark; outline-offset: 4px; border-radius: $radius-md; } }
+  &__chev { flex: none; font-size: 16px; color: $color-text-tertiary; transform: rotate(90deg); transition: transform 0.2s; }
+  &--open &__chev { transform: rotate(-90deg); }
+}
+@media (prefers-reduced-motion: reduce) { .rvl-card__chev { transition: none; } }
+
+// 펼친 칸 — 결산 1단계 요일 줄·쉬어 간 할 일을 카드 폭에 맞춰 줄인다(320 폭에서 7칸이 넘치지 않게)
+.rvl-more { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid $color-border;
+  .wv-days { padding: 0; gap: 2px; grid-template-columns: repeat(7, minmax(0, 1fr)); background: none; }
+  .wv-day { gap: 4px; }
+  .wv-day__mark { width: 32px; height: 32px; }
+  .wv-rest__line { margin: -4px 0 0; }
+  .wv-one { margin: 0; }
+  &__label { margin: 0 0 4px; font-size: 11px; font-weight: $fw-bold; color: $color-text-tertiary; }
+  &__gain ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  &__gain li { display: flex; align-items: center; gap: 8px; font-size: $fs-sm;
+    > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: $fs-2xs; color: $color-text-tertiary; } }
+  &__mini { margin: 0; font-size: $fs-xs; color: $color-text-secondary; font-variant-numeric: tabular-nums; }
 }
 
 // 모아보기 '완료 %' 옆 — 쉬어 간 날이 있는 주(2026-11-30 #107)
