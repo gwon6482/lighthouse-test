@@ -166,6 +166,7 @@ export function useCareerDesign() {
     draftPlan.editBase = undefined
     draftPlan.targetJobCode = undefined
     draftPlan.templateTrack = undefined
+    draftPlan.origin = undefined
     draftPlan.datedExpired = undefined
     draftPlan.timeline = []
     draftTimeline.value = []
@@ -208,7 +209,8 @@ export function useCareerDesign() {
       if (draftPlan.planId) {
         await req.put(`/api/career-plan/${draftPlan.planId}`, payload)
       } else {
-        const res = await req.post('/api/career-plan', payload)
+        // 만든 방법은 처음 만들 때만(서버도 POST 에서만 받는다). 옛 서버는 모르는 칸을 버린다
+        const res = await req.post('/api/career-plan', { ...payload, ...(draftPlan.origin ? { origin: draftPlan.origin } : {}) })
         draftPlan.planId = res.data.plan.planId
 
         // 복사된 프로젝트가 있으면 일괄 동기화 (붙여넣기 플로우)
