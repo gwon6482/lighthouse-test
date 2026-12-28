@@ -105,6 +105,7 @@ function copyPlanAndStart() {
   draftPlan.targetJob = selectedPlan.value.targetJob
   draftPlan.projects = [...selectedPlan.value.projects]
   draftPlan.timeline = [...selectedPlan.value.timeline]
+  draftPlan.origin = 'edit'   // 공개 계획을 베껴 고쳐서 시작(지금은 들어오는 길이 없는 화면)
   router.push('/career-design/plan/new')
 }
 </script>

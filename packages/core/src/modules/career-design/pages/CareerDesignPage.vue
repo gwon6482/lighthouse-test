@@ -386,7 +386,7 @@ async function submitManual() {
   const name = manualInput.value.trim()
   if (!name) return
   try {
-    const { data } = await updateTargetCareer({ refType: 'custom', ref: name })
+    const { data } = await updateTargetCareer({ refType: 'custom', ref: name, setFrom: 'design' })
     if (data.success) {
       targetCareer.value = { refType: 'custom', ref: name, title: name }
     }

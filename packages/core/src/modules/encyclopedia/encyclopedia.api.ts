@@ -1,4 +1,5 @@
 import { req } from '@/shared/api'
+import type { TargetSetFrom } from './lib/targetSetFrom'
 import type {
   JobResponse,
   JobSearchResponse,
@@ -107,6 +108,7 @@ export interface TargetCareer {
 export const fetchTargetCareer = () =>
   req.get<{ success: boolean; targetCareer: TargetCareer | null }>('/api/user/target-career')
 
-/** 목표 진로 설정 PUT /api/user/target-career (로그인 필요) */
-export const updateTargetCareer = (data: { refType: 'jobCode' | 'custom'; ref: string } | null) =>
+/** 목표 진로 설정 PUT /api/user/target-career (로그인 필요)
+ *  setFrom: 어디서 정했는지(측정 칸 — 서버는 처음 정할 때만 저장한다, lib/targetSetFrom). 옛 서버는 모르는 칸을 버린다 */
+export const updateTargetCareer = (data: { refType: 'jobCode' | 'custom'; ref: string; setFrom?: TargetSetFrom } | null) =>
   req.put<{ success: boolean; targetCareer: TargetCareer | null }>('/api/user/target-career', data)

@@ -10,6 +10,7 @@ import { getToday } from '@/shared/utils/dev-date'
 export function startManualPlan(router: Router, targetTitle?: string, targetJobCode?: string) {
   const { draftPlan, resetDraftPlan } = useCareerDesign()
   resetDraftPlan()
+  draftPlan.origin = 'manual'
   if (targetTitle) draftPlan.targetJob = targetTitle
   if (targetJobCode) draftPlan.targetJobCode = targetJobCode
   draftPlan.startDate = toDateKey(getToday())

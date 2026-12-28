@@ -450,6 +450,7 @@ function startFrom(t: PlanTemplate) {
   draftPlan.targetJob = t.jobTitle
   draftPlan.targetJobCode = t.jobCode       // 도우미 추천이 같은 직업·같은 갈래의 예시를 보여 준다
   draftPlan.templateTrack = t.track
+  draftPlan.origin = 'edit'
   draftPlan.startDate = toDateKey(getToday())
   // 종료일은 비워 둔다 — 맨 끝 목표 설정에서 타임라인 기준으로 추천한다(2026-10-20)
   // 새 id 를 붙이면 나란히 짝(alongside = 짝의 id)도 새 id 로 다시 잇는다 — 안 그러면 7급 PSAT·전문이 따로 놓이고 따로 센다(11-17 끝-끝에서 발견)

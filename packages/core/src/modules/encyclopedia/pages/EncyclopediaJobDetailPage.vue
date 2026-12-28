@@ -98,6 +98,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { useEncyclopedia } from '../composables/useEncyclopedia'
 import { useAuthStore } from '@/shared/stores/auth'
 import { fetchTargetCareer, updateTargetCareer, type TargetCareer } from '../encyclopedia.api'
+import { targetSetFromReturn } from '../lib/targetSetFrom'
 import JobDetailHeader from '../components/page/job-detail/JobDetailHeader.vue'
 import JobDetailTabs from '../components/page/job-detail/JobDetailTabs.vue'
 import OverviewTab from '../components/page/job-detail/tabs/OverviewTab.vue'
@@ -200,6 +201,7 @@ async function handleSetTarget() {
     const { data } = await updateTargetCareer({
       refType: 'jobCode',
       ref: selectedJob.value.jobCode,
+      setFrom: targetSetFromReturn(returnTo),
     })
     if (data.success) {
       currentTarget.value = { refType: 'jobCode', ref: selectedJob.value.jobCode, title: selectedJob.value.title }
