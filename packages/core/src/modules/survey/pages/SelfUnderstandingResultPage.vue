@@ -17,11 +17,12 @@
       <!-- 일반 검사 흐름: 결과 저장/이어가기 CTA. 찍을 때는 뺀다(화면에서만 쓰는 버튼).
            비회원은 이 자리 대신 결과지 안의 잠금 상자가 로그인을 권한다(SurveyResultBody, 2026-11-09) -->
       <section v-if="!capturing" class="m-sec result-cta-section" data-export-skip>
-        <!-- 비회원 검사 → 가입 직후(?next=1): 3단계의 다음으로 이어 간다 -->
+        <!-- 비회원 검사 → 가입 직후(?next=1, 2026-12-09 handoff 4-6의 9): 목표 진로 고르기로 바로(빠른 길 표시). 보조는 진로 여정으로 -->
         <template v-if="route.query.next === '1'">
           <h2 class="result-cta-title">가입하고 결과를 저장했어요</h2>
           <p class="result-cta-sub">이제 나에게 맞는 목표 진로를 정해 볼까요?</p>
-          <RouterLink to="/main/before" class="btn-signup-cta">다음 단계로</RouterLink>
+          <button type="button" class="btn-signup-cta" @click="goPickTarget">목표 진로 고르기</button>
+          <RouterLink to="/main/before" class="btn-mypage-back">나중에 할게요</RouterLink>
         </template>
 
         <!-- 로그인: 마이페이지로 · 내보내기(이미지·PDF — 랜딩 /survey 결과 내보내기와 같다) -->
@@ -81,6 +82,12 @@ const scrollToGroups = route.query.at === 'groups'
 if (scrollToGroups) {
   const { at: _at, ...rest } = route.query
   router.replace({ path: route.path, query: rest, hash: route.hash })
+}
+
+// 가입 직후 결과지에서 목표 진로 고르기 — 직업 상세에서 목표를 정하면 빠른 길로 이어지게 여정에서 온 표시를 적는다
+function goPickTarget() {
+  sessionStorage.setItem('lh_target_return', '/main/before')
+  router.push('/career-encyclopedia')
 }
 
 function goEncyclopedia(jobCode: string) {

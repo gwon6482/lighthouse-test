@@ -9,64 +9,67 @@
 
     <div class="mb__body">
       <header class="mb__intro">
-        <span class="mb__badge">진로 여정 시작</span>
+        <span class="mb__badge">{{ COPY.badge }}</span>
         <h1 class="mb__headline">
           <strong>{{ userName }}</strong>님의<br/>진로 여정을 시작해요
         </h1>
-        <p class="mb__sub">세 단계를 차례로 완료하면 나만의 진로 계획이 완성돼요.</p>
-
-        <div class="mb__progress">
-          <div class="mb__progress-bar">
-            <div class="mb__progress-fill" :style="{ width: `${(doneCount / steps.length) * 100}%` }" />
-          </div>
-          <span class="mb__progress-text">{{ doneCount }} / {{ steps.length }} 완료</span>
-        </div>
+        <p class="mb__sub">{{ COPY.sub }}</p>
       </header>
 
       <div v-if="loading" class="mb__loading">불러오는 중...</div>
 
-      <div v-else class="mb__steps">
-        <button
-          v-for="step in steps"
-          :key="step.key"
-          class="mb__step"
-          :class="[`mb__step--${step.status}`]"
-          :disabled="step.status !== 'active'"
-          @click="onStepClick(step)"
-        >
-          <!-- 좌측: 단계 번호 / 상태 아이콘 -->
-          <span class="mb__step-mark">
-            <svg v-if="step.status === 'done'" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <svg v-else-if="step.status === 'locked'" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="5" y="11" width="14" height="9" rx="2" stroke="#BBB" stroke-width="2"/>
-              <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="#BBB" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-            <span v-else class="mb__step-no">{{ step.no }}</span>
-          </span>
+      <template v-else>
+        <!-- 두 단계는 늘 열려 있고 크기·색·순서가 같다(2026-12-09 정15·정18, 시안 3판 ①). 잠금·진행 막대·3단계는 없앴다.
+             가입 직후 첫 화면이면 가입 답으로 한쪽에 꼬리표와 이유 한 줄(startHint). 자동으로 보내지 않는다 -->
+        <div class="mb__steps">
+          <button type="button" class="mb__step" :class="{ 'mb__step--done': state.step1 === 'done' }" @click="onStep1">
+            <span v-if="hintStep === 1" class="mb__pick">{{ COPY.pick }}</span>
+            <span class="mb__step-mark" aria-hidden="true">
+              <svg v-if="state.step1 === 'done'" width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span v-else class="mb__step-no">1</span>
+            </span>
+            <span class="mb__step-text">
+              <span class="mb__step-title">{{ COPY.step1.title }}</span>
+              <template v-if="state.step1 === 'done'">
+                <span v-if="surveyType" class="mb__step-result">{{ surveyType }}</span>
+              </template>
+              <template v-else>
+                <span class="mb__step-desc">{{ COPY.step1.who }}</span>
+                <span class="mb__step-chip">{{ COPY.step1.tag }}</span>
+              </template>
+            </span>
+            <span class="mb__step-right">
+              <span v-if="state.step1 === 'done'" class="mb__step-tag">{{ COPY.done }}</span>
+              <AppIcon v-else name="ui-chevron-right" class="mb__step-go" />
+            </span>
+          </button>
 
-          <!-- 가운데: 제목 + (완료 시 결과 / 미완료 시 설명) -->
-          <span class="mb__step-text">
-            <span class="mb__step-title">{{ step.title }}</span>
-            <span v-if="step.status === 'done' && step.result" class="mb__step-result">{{ step.result }}</span>
-            <span v-else class="mb__step-desc">{{ step.desc }}</span>
-          </span>
+          <button type="button" class="mb__step" :disabled="starting" @click="onStep2">
+            <span v-if="hintStep === 2" class="mb__pick">{{ COPY.pick }}</span>
+            <span class="mb__step-mark" aria-hidden="true"><span class="mb__step-no">2</span></span>
+            <span class="mb__step-text">
+              <span class="mb__step-title">{{ COPY.step2.title }}</span>
+              <template v-if="state.step2 === 'pick'">
+                <span class="mb__step-desc">{{ COPY.step2.who }}</span>
+                <span class="mb__step-chip">{{ COPY.step2.tag }}</span>
+              </template>
+              <template v-else>
+                <span class="mb__step-result">{{ targetName }}</span>
+                <span class="mb__step-chip mb__step-chip--go">{{ state.step2 === 'quick' ? COPY.makeToday : COPY.makePlan }}</span>
+              </template>
+            </span>
+            <span class="mb__step-right"><AppIcon name="ui-chevron-right" class="mb__step-go" /></span>
+          </button>
+        </div>
 
-          <!-- 우측: 상태 라벨 / 화살표 -->
-          <span class="mb__step-right">
-            <span v-if="step.status === 'done'" class="mb__step-tag">완료</span>
-            <svg v-else-if="step.status === 'active'" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M9 6l6 6-6 6" stroke="#1A1A1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </span>
-        </button>
-      </div>
-
-      <!-- 세 단계 모두 완료: 진로달성 진입 -->
-      <button v-if="!loading && allDone" class="mb__finish" @click="startAchievement">
-        진로달성 시작하기!
-      </button>
+        <!-- 이유 한 줄 — 두 카드 아래. 본인이 고른 답에서 나온 권유임을 작은 글로 밝힌다(법률 후속 1절 · 정30 (가)) -->
+        <p v-if="hint" class="mb__reason">
+          <small class="mb__reason-from">{{ COPY.reasonFrom }}</small>
+          {{ HINT_REASON[hint.reason] }}
+        </p>
+      </template>
     </div>
   </div>
 </template>
@@ -78,7 +81,14 @@ import AppHeader from '@/shared/components/AppHeader.vue'
 import AppIcon from '@/shared/components/AppIcon.vue'
 import { useAuthStore } from '@/shared/stores/auth'
 import { useAchievementStore } from '@/shared/stores/achievement'
-import { fetchUserSurveyResults, fetchTargetCareer } from '@/modules/encyclopedia/encyclopedia.api'
+import { isJustSignedUp } from '@/shared/auth/justSignedUp'
+import { fetchUserSurveyResults, fetchTargetCareer, type TargetCareer } from '@/modules/encyclopedia/encyclopedia.api'
+import { loadLibraryPlan } from '@/modules/career-design/composables/useHelperExamples'
+import { startQuickPlan } from '@/modules/career-design/composables/startQuickPlan'
+import { pickLatestSurveyId } from '../lib/latestSurvey'
+import { journeyState, type JourneyState } from '../lib/journey'
+import { startHint } from '../lib/startHint'
+import { HINT_REASON, JOURNEY_COPY as COPY } from '../lib/journeyCopy'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -87,85 +97,51 @@ const achievementStore = useAchievementStore()
 const userName = computed(() => authStore.user?.name ?? authStore.user?.email?.split('@')[0] ?? '회원')
 
 const loading = ref(true)
-const surveyDone = ref(false)
-const targetDone = ref(false)
-const planDone = ref(false)
+const starting = ref(false)
+const surveyId = ref('')
+const surveyType = ref('')       // 최신 검사 결과 유형
+const target = ref<TargetCareer | null>(null)
+const targetName = computed(() => target.value?.title ?? target.value?.ref ?? '')
+const state = ref<JourneyState>(journeyState({ hasSurvey: false, targetType: null, hasLibraryPlan: false, hasActivePlan: false, testCardDismissed: false }))
 
-// 완료 단계별 한 줄 결과
-const surveyType = ref('')  // 진로 검사 결과 유형
-const targetName = ref('')  // 목표진로 이름
-const planName = ref('')    // 프로젝트(진로계획) 명
-
-type StepStatus = 'done' | 'active' | 'locked'
-interface Step {
-  key: string
-  no: number
-  title: string
-  desc: string
-  route: string
-  done: boolean
-  status: StepStatus
-  result?: string
-}
-
-const steps = computed<Step[]>(() => {
-  const raw = [
-    {
-      key: 'survey',
-      no: 1,
-      title: '자기이해 검사',
-      desc: '3개 파트, 약 20분 검사로 나의 성격·재능·흥미·가치관을 파악해요.',
-      route: '/self-understanding',
-      done: surveyDone.value,
-      result: surveyType.value,
-    },
-    {
-      key: 'target',
-      no: 2,
-      title: '목표 진로 결정',
-      desc: '추천 직업을 살펴보고 목표 진로를 정해요.',
-      route: '/career-encyclopedia',
-      done: targetDone.value,
-      result: targetName.value,
-    },
-    {
-      key: 'plan',
-      no: 3,
-      title: '진로 프로젝트 설계',
-      desc: '목표까지 가는 나만의 프로젝트 계획을 세워요.',
-      route: '/career-design',
-      done: planDone.value,
-      result: planName.value,
-    },
-  ]
-  return raw.map((s, i) => {
-    let status: StepStatus
-    if (s.done) status = 'done'
-    else if (raw.slice(0, i).every((p) => p.done)) status = 'active'  // 이전 단계 모두 완료 시에만 활성
-    else status = 'locked'
-    return { ...s, status }
-  })
+// 정18 — 가입 직후 첫 화면(이 탭, ◇O)에서만, 권유한 단계를 아직 하지 않았을 때만. 답이 없으면 표시 없음(startHint)
+const hint = computed(() => {
+  if (!isJustSignedUp()) return null
+  const h = startHint(authStore.user?.onboarding)
+  if (!h) return null
+  const notYet = h.step === 1 ? state.value.step1 === 'todo' : state.value.step2 === 'pick'
+  return notYet ? h : null
 })
+const hintStep = computed(() => hint.value?.step ?? null)
 
-const doneCount = computed(() => steps.value.filter((s) => s.done).length)
-const allDone = computed(() => doneCount.value === steps.value.length)
-
-function onStepClick(step: Step) {
-  if (step.status !== 'active') return
-  // 각 단계를 /main/before 에서 시작했음을 표시 — 완료 후 여기로 복귀시키기 위함
-  if (step.key === 'survey') {
-    sessionStorage.setItem('lh_survey_return', '/main/before')
-  } else if (step.key === 'target') {
-    sessionStorage.setItem('lh_target_return', '/main/before')
-  } else if (step.key === 'plan') {
-    sessionStorage.setItem('lh_plan_return', '/main/before')
+function onStep1() {
+  if (state.value.step1 === 'done') {
+    if (surveyId.value) router.push(`/self-understanding/result/${surveyId.value}`)
+    return
   }
-  router.push(step.route)
+  // 검사를 마치면 여기로 돌아오게(결과지 '다음으로')
+  sessionStorage.setItem('lh_survey_return', '/main/before')
+  router.push('/self-understanding')
 }
 
-function startAchievement() {
-  router.push('/career-achievement')
+async function onStep2() {
+  if (state.value.step2 === 'pick') {
+    // 직업 상세에서 목표를 정하면 빠른 길로 이어지게(EncyclopediaJobDetailPage) — 측정 칸 setFrom 'journey' 도 이 표시로 가른다
+    sessionStorage.setItem('lh_target_return', '/main/before')
+    router.push('/career-encyclopedia')
+    return
+  }
+  // 직접 적은 목표·예시 계획이 없는 직업은 진로계획 첫 화면에서 직접 설계로(handoff 4-4)
+  if (state.value.step2 === 'manual') { router.push('/career-design'); return }
+  starting.value = true
+  try {
+    await startQuickPlan(router, target.value)
+  } finally {
+    starting.value = false
+  }
 }
+
+interface SurveyRow { survey_id: string; submitted_at: string; T1_result?: { full_name?: string } | null }
 
 async function load() {
   loading.value = true
@@ -173,30 +149,28 @@ async function load() {
     const [sr, tc] = await Promise.all([
       fetchUserSurveyResults().catch(() => null),
       fetchTargetCareer().catch(() => null),
+      achievementStore.loadActivePlan(true).catch(() => {}),
     ])
+    // 진행 중인 계획이 있으면 이 화면을 쓰지 않는다(handoff 4-4) — 홈으로
+    if (achievementStore.hasActivePlan) { await router.replace('/career-achievement'); return }
 
-    // 1) 자기이해 검사 — 최신 결과의 유형
-    const results = sr?.data.surveyResults ?? []
-    surveyDone.value = results.length > 0
-    const latest = [...results].sort(
-      (a: any, b: any) => new Date(b.submitted_at ?? 0).getTime() - new Date(a.submitted_at ?? 0).getTime(),
-    )[0]
-    surveyType.value = (latest as any)?.T1_result?.full_name ?? ''
+    const rows = (sr?.data.surveyResults ?? []) as SurveyRow[]
+    surveyId.value = pickLatestSurveyId(rows)
+    surveyType.value = rows.find((r) => r.survey_id === surveyId.value)?.T1_result?.full_name ?? ''
 
-    // 2) 목표 진로 — 이름
-    const target = tc?.data.targetCareer
-    targetDone.value = !!target
-    targetName.value = target ? (target.title ?? target.ref ?? '') : ''
-
-    // 3) 진로 프로젝트 설계 — 진로계획/프로젝트 명
-    await achievementStore.loadActivePlan(true)
-    planDone.value = achievementStore.hasActivePlan
-    const p = achievementStore.plan
-    planName.value = p ? (p.name || p.projects?.[0]?.name || p.targetJob || '') : ''
+    target.value = tc?.data.targetCareer ?? null
+    const t = target.value
+    const lib = t?.refType === 'jobCode' ? await loadLibraryPlan(t.ref) : null
+    state.value = journeyState({
+      hasSurvey: rows.length > 0,
+      targetType: t?.refType ?? null,
+      hasLibraryPlan: !!lib,
+      hasActivePlan: false,
+      testCardDismissed: false,
+    })
   } finally {
     loading.value = false
   }
-  // 세 단계 모두 완료 시: 자동 이동하지 않고 '진로달성 시작하기!' CTA 를 노출한다
 }
 
 onMounted(load)

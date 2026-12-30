@@ -31,7 +31,8 @@ export const ACCOUNT_LOCAL_KEYS = [
   'lh_ahead_pending_v1',       // 미리 하기 옮기기 실패분 — lib/pullAhead
 ] as const
 // 이 탭에만 둔 것 — 홈에서 새 프로젝트 시작하기 흐름(planId) — career-achievement/useAddProject
-export const ACCOUNT_SESSION_KEYS = ['lh_add_project_v1'] as const
+//   · 가입 직후 표시(정18 권유를 첫 화면에서만) — shared/auth/justSignedUp
+export const ACCOUNT_SESSION_KEYS = ['lh_add_project_v1', 'lh_just_signed_up'] as const
 // 더는 쓰지 않는 사본 — 보이면 지운다(앱을 열 때 한 번 + 계정이 바뀔 때). 가입 답 Q1~Q3 의 정본은 서버(User.onboarding)
 export const RETIRED_LOCAL_KEYS = ['lh_onboarding_v1'] as const
 

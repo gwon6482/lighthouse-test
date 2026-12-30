@@ -160,6 +160,7 @@
 
 <script setup lang="ts">
 import { linkPendingGuestSurvey } from '@/shared/guest/guestSurvey'
+import { markJustSignedUp } from '@/shared/auth/justSignedUp'
 import { reactive, ref, computed, onMounted, watch, nextTick } from 'vue'
 import EmailCodeStep from '../components/EmailCodeStep.vue'
 import PasswordRules from '../components/PasswordRules.vue'
@@ -482,6 +483,8 @@ async function submit() {
       authStore.setAuth(res.data.token, res.data.user)
     }
     dropDraft() // 가입을 마쳤다 — 임시 보관 지움
+    // 가입 직후 표시(◇O) — 진로 여정 시작의 정18 권유를 이 탭에서만 보인다. setAuth 가 계정 사본을 비운 뒤에 켠다
+    markJustSignedUp()
 
     // 가입 답(Q1~Q3)은 서버(User.onboarding)에만 둔다 — 예전 기기 사본 'lh_onboarding_v1'은 읽는 곳이 없어 저장을 멈췄다(2026-11-27).
     // 이미 기기에 있는 것은 accountScope 가 지운다

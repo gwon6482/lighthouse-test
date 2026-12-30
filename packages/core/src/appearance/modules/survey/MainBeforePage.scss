@@ -60,37 +60,9 @@
   &__sub {
     font-size: $fs-sm;
     font-weight: $fw-regular;
-    color: $color-text-secondary;
-    margin: 0 0 20px;
+    color: $gray-600;
+    margin: 0;
     line-height: $lh-body;
-  }
-
-  &__progress {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  &__progress-bar {
-    flex: 1;
-    height: 8px;
-    background: $color-border;
-    border-radius: $radius-pill;
-    overflow: hidden;
-  }
-
-  &__progress-fill {
-    height: 100%;
-    background: $color-primary;
-    border-radius: $radius-pill;
-    transition: width $transition-slow $ease-standard;
-  }
-
-  &__progress-text {
-    font-size: $fs-xs;
-    font-weight: $fw-semibold;
-    color: $color-text;
-    white-space: nowrap;
   }
 
   &__loading {
@@ -100,7 +72,7 @@
     padding: 40px 0;
   }
 
-  // 단계 박스
+  // 두 단계 — 늘 열려 있고 크기·색·순서가 같다(2026-12-09 정18, 시안 3판 ①)
   &__steps {
     display: flex;
     flex-direction: column;
@@ -108,49 +80,70 @@
   }
 
   &__step {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 16px;
     width: 100%;
     padding: 20px 18px;
     border-radius: $radius-card;
-    border: 1.5px solid transparent;
+    border: 1.5px solid $color-primary;
+    box-shadow: 0 6px 20px rgba($yellow-500, 0.18);
     background: $color-surface;
     font-family: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color $transition-base, box-shadow $transition-base, transform $transition-fast, opacity $transition-base;
+    transition: border-color $transition-base, box-shadow $transition-base, transform $transition-fast;
 
-    // 활성: 강조
-    &--active {
-      border-color: $color-primary;
-      box-shadow: 0 6px 20px rgba($yellow-500, 0.18);
+    &:active { transform: scale(0.99); }
+    &:disabled { cursor: default; }
+    &:focus-visible { outline: 2px solid $gray-900; outline-offset: 3px; }
 
-      &:active { transform: scale(0.99); }
+    .mb__step-mark { background: $color-primary; color: $color-text; }
 
-      .mb__step-mark {
-        background: $color-primary;
-        color: $color-text;
-      }
-    }
-
-    // 완료: 비활성 + 회색
+    // 완료(검사함): 회색 바탕. 누르면 내 결과지
     &--done {
       background: $color-surface-done;
-      cursor: default;
+      border-color: transparent;
+      box-shadow: none;
 
       .mb__step-mark { background: $color-success; }
-      .mb__step-title { color: $color-text-secondary; }
+      .mb__step-title { color: $gray-600; }
     }
+  }
 
-    // 잠김: 흐리게
-    &--locked {
-      background: $color-surface;
-      opacity: $opacity-disabled;
-      cursor: not-allowed;
+  // 정18 꼬리표 — 카드 오른쪽 위
+  &__pick {
+    position: absolute;
+    top: -10px;
+    right: 14px;
+    font-size: 11px;
+    font-weight: $fw-black;
+    line-height: 1.6;
+    padding: 1px 9px;
+    border-radius: $radius-pill;
+    background: $gray-900;
+    color: $color-primary;
+    white-space: nowrap;
+  }
 
-      .mb__step-mark { background: $color-border; }
-    }
+  // 정18 이유 한 줄 — 두 카드 아래
+  &__reason {
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: $color-surface;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: $gray-600;
+    word-break: keep-all;
+  }
+  &__reason-from {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11px;
+    font-weight: $fw-semibold;
+    color: $gray-600;
   }
 
   // 좌측 마크
@@ -174,6 +167,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 4px;
     min-width: 0;
   }
@@ -185,15 +179,32 @@
     letter-spacing: $ls-tight;
   }
 
+  // '이런 분께' 한 줄(정15)
   &__step-desc {
     font-size: $fs-xs;
     font-weight: $fw-regular;
-    color: $color-text-secondary;
+    color: $gray-600;
     line-height: $lh-body;
+    word-break: keep-all;
   }
 
-  // 완료 단계 결과 한 줄 (유형/목표진로/프로젝트명)
+  // 검사 시간 · '고르면 오늘 할 일까지' · '오늘 할 일 만들기'
+  &__step-chip {
+    font-size: $fs-2xs;
+    font-weight: $fw-bold;
+    color: #7A5300; // $amber-700 은 이 바탕에서 대비 3.3:1 — 12px 글자라 4.5:1 넘게 진하게
+    background: $amber-100;
+    padding: 2px 8px;
+    border-radius: $radius-pill;
+  }
+  &__step-chip--go {
+    color: $gray-900;
+    background: $color-primary;
+  }
+
+  // 완료 결과 한 줄 (검사 유형 / 목표 진로)
   &__step-result {
+    max-width: 100%;
     font-size: $fs-xs;
     font-weight: $fw-semibold;
     color: $color-text;
@@ -209,6 +220,7 @@
     display: flex;
     align-items: center;
   }
+  &__step-go { font-size: 22px; color: $color-text; }
 
   &__step-tag {
     font-size: $fs-2xs;
@@ -217,11 +229,5 @@
     background: $color-success-tint;
     padding: 5px 11px;
     border-radius: $radius-pill;
-  }
-
-  // 전체 완료 CTA
-  &__finish {
-    @include btn-primary;
-    margin-top: $space-xl;
   }
 }
