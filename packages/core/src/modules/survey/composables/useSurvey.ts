@@ -485,8 +485,10 @@ export function useSurvey() {
 
   // 컴포넌트 마운트 시 설문지 로드
   // surveyData가 이미 있으면 loadSurvey() 스킵하도록 가드 추가 (기존 첫 로드 동작은 그대로). if문은 마지막 페이지 이동용 임시라 삭제해도 됨.
+  // 받는 중이면 다시 부르지 않는다 — 한 화면에 useSurvey 를 쓰는 컴포넌트가 둘이면(검사 화면 + 테스트 셸 QA 막대의 자동 진행) 폼을 두 번 받아
+  // 문항 순서가 바뀐 폼으로 덮일 수 있다(2026-12-30 LHT-093)
   onMounted(() => {
-    if (!surveyData.value) {
+    if (!surveyData.value && !isLoading.value) {
       loadSurvey()
     }
   })

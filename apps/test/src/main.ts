@@ -9,8 +9,10 @@ import { createPinia } from 'pinia'
 
 import App from '@/App.vue'
 import router from '@/shared/router' // 전체 라우트
+import { installQaTools } from '@/qa/install' // QA 막대 — 테스트 셸에만(LHT-093)
 
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
+installQaTools(app)
 app.mount('#app')

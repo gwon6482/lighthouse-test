@@ -2,15 +2,19 @@ import { ref, computed } from 'vue'
 import { onAccountChange } from '@/shared/auth/accountScope'
 import { appDayKeyOf, carriedOverLine, dateKeyOf, dateOfKey, dayTurnHourOf, type DayStartRule } from './appDay'
 
+// 테스트 날짜는 테스트 셸(test.)에서만 쓴다(2026-12-30 LHT-093 정할 것 11). 운영 셸은 빌드 값 __LH_TEST_SHELL__ 이 false 라
+// 기기에 남은 테스트 날짜를 읽지도 쓰지도 않고, 이 열쇠 이름도 운영 번들에 실리지 않는다(scripts/check-prod-bundle.mjs 가 본다)
 const STORAGE_KEY = 'lh_dev_today'
 
 function readStored(): string | null {
+  if (!__LH_TEST_SHELL__) return null
   try { return localStorage.getItem(STORAGE_KEY) } catch { return null }
 }
 
 const devDate = ref<string | null>(readStored())
 
 export function setDevDate(dateStr: string | null) {
+  if (!__LH_TEST_SHELL__) return
   try {
     if (dateStr) localStorage.setItem(STORAGE_KEY, dateStr)
     else localStorage.removeItem(STORAGE_KEY)
