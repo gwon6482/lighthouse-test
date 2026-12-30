@@ -17,6 +17,7 @@
 <script setup lang="ts">
 import { linkPendingGuestSurvey } from '@/shared/guest/guestSurvey'
 import { dropAfterLogin, takeAfterLogin } from '@/shared/auth/afterLogin'
+import { takeReturnJobRoute } from '@/shared/auth/returnJob'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth'
@@ -122,7 +123,9 @@ onMounted(async () => {
   // 이메일 로그인(AuthPage.handleLogin)과 같은 분기를 쓴다.
   await achievementStore.loadActivePlan()
   // 로그인 화면이 기억해 둔 돌아갈 곳(?next=)이 있으면 그리로 — 없으면 예전처럼
-  router.replace(takeAfterLogin() ?? (achievementStore.hasActivePlan ? '/career-achievement' : '/main/before'))
+  // 진로백과를 보다 로그인했으면 보던 직업으로(정19) — 꺼내면 지우므로 넘어온 곳(?next=)이 있어도 먼저 꺼낸다
+  const backToJob = takeReturnJobRoute()
+  router.replace(takeAfterLogin() ?? backToJob ?? (achievementStore.hasActivePlan ? '/career-achievement' : '/main/before'))
 })
 </script>
 

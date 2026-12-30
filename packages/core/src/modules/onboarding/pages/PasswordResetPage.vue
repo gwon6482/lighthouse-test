@@ -84,6 +84,7 @@ import { useAuthStore } from '@/shared/stores/auth'
 import { useAchievementStore } from '@/shared/stores/achievement'
 import { linkPendingGuestSurvey } from '@/shared/guest/guestSurvey'
 import { takeAfterLogin } from '@/shared/auth/afterLogin'
+import { takeReturnJobRoute } from '@/shared/auth/returnJob'
 import EmailCodeStep from '../components/EmailCodeStep.vue'
 import PasswordRules from '../components/PasswordRules.vue'
 import { newPasswordError, sendErrorMessage, showMismatch } from '../lib/emailCode'
@@ -173,7 +174,9 @@ async function goOn() {
   try {
     await linkPendingGuestSurvey()
     await achievementStore.loadActivePlan()
-    router.replace(takeAfterLogin() ?? (achievementStore.hasActivePlan ? '/career-achievement' : '/main/before'))
+    // 진로백과를 보다 로그인했으면 보던 직업으로(정19) — 꺼내면 지우므로 넘어온 곳(?next=)이 있어도 먼저 꺼낸다
+    const backToJob = takeReturnJobRoute()
+    router.replace(takeAfterLogin() ?? backToJob ?? (achievementStore.hasActivePlan ? '/career-achievement' : '/main/before'))
   } finally {
     busy.value = false
   }

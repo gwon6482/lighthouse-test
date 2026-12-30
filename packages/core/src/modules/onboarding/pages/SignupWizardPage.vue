@@ -161,6 +161,7 @@
 <script setup lang="ts">
 import { linkPendingGuestSurvey } from '@/shared/guest/guestSurvey'
 import { markJustSignedUp } from '@/shared/auth/justSignedUp'
+import { dropReturnJob } from '@/shared/auth/returnJob'
 import { reactive, ref, computed, onMounted, watch, nextTick } from 'vue'
 import EmailCodeStep from '../components/EmailCodeStep.vue'
 import PasswordRules from '../components/PasswordRules.vue'
@@ -492,6 +493,7 @@ async function submit() {
     // 비회원 검사 → 가입이면 그 검사를 계정에 연결하고 결과지 전체로 돌아간다(소개 슬라이드·환영은 건너뜀, 2026-11-09).
     // 결과지의 [다음 단계로]가 3단계(/main/before)로 이어 준다
     const linked = await linkPendingGuestSurvey()
+    if (linked) dropReturnJob()   // 검사를 이어 결과지로 간다 — 보던 직업으로는 돌아가지 않는다(정19)
     router.replace(linked ? `${linked}?next=1` : '/onboarding/intro')
   } catch (e: any) {
     if (e.response?.data?.code === 'weak_password') {

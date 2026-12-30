@@ -76,6 +76,26 @@
     animation: jdh-badge-in 0.2s ease-out; // 직무를 늦게 받아 나중에 붙을 때 툭 튀어나오지 않게
   }
 
+  // 검사 알약(정13) — 누르는 곳은 위아래 투명 여백까지 44px, 보이는 알약은 안쪽 span
+  &__test-pill {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: 44px;
+    margin: -2px 0 -8px;
+    text-decoration: none;
+    span {
+      padding: 5px 12px;
+      background: #fff8d6;
+      border: 1px solid #f5d76e;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #7a5300;
+    }
+    &:focus-visible { outline: none; span { outline: 2px solid #7a5300; outline-offset: 2px; } }
+  }
+
   &__recommend-icon {
     flex: none;
     display: inline-flex;

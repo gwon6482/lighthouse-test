@@ -15,6 +15,11 @@
 
     <!-- 직업 상세 -->
     <template v-else-if="selectedJob">
+      <!-- 보던 직업으로 돌아왔어요(정19) — 가입·로그인을 마치고 이 직업으로 돌아온 한 번만 -->
+      <p v-if="returned" class="job-detail-page__returned" role="status">
+        <b>보던 직업으로 돌아왔어요</b>
+        <span>목표로 정하면 오늘 할 일까지 이어져요</span>
+      </p>
       <!-- 헤더: 직업명 + 분류 + 좋아요 + 추천 배지 -->
       <JobDetailHeader
         :job-code="selectedJob.jobCode"
@@ -22,6 +27,7 @@
         :classification="selectedJob.classification"
         :is-liked="bookmarkedJobCodes.includes(selectedJob.jobCode)"
         :recommend-group="recommendGroupName"
+        :test-pill="showTestPill"
         @toggle-like="handleToggleLike"
       />
 
@@ -87,6 +93,16 @@
           </button>
         </div>
       </Transition>
+
+      <!-- 목표를 바꿀 때(정14) — 계획이 있으면 계획은 그대로 남는다고 밝힌다 -->
+      <ConfirmSheet
+        v-model="changeOpen"
+        :title="changeTitle"
+        :message="changePlanJob ? `지금 진로계획(${changePlanJob})은 그대로 남아요.` : ''"
+        confirm-label="바꿀게요"
+        cancel-label="그대로 둘게요"
+        @confirm="confirmChange"
+      />
     </template>
   </div>
 </template>
@@ -98,7 +114,13 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { useEncyclopedia } from '../composables/useEncyclopedia'
 import { useAuthStore } from '@/shared/stores/auth'
 import { fetchTargetCareer, updateTargetCareer, type TargetCareer } from '../encyclopedia.api'
-import { targetSetFromReturn } from '../lib/targetSetFrom'
+import { targetSetFromReturn, type TargetSetFrom } from '../lib/targetSetFrom'
+import { josaEulReul, josaRo } from '../lib/preparation'
+import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
+import { showToast } from '@/shared/composables/useAppToast'
+import { useAchievementStore } from '@/shared/stores/achievement'
+import { activePlanId, planDetailPath, startQuickPlan } from '@/modules/career-design/composables/startQuickPlan'
+import { rememberReturnJob, RETURNED_STATE } from '@/shared/auth/returnJob'
 import JobDetailHeader from '../components/page/job-detail/JobDetailHeader.vue'
 import JobDetailTabs from '../components/page/job-detail/JobDetailTabs.vue'
 import OverviewTab from '../components/page/job-detail/tabs/OverviewTab.vue'
@@ -114,6 +136,7 @@ import { groupForJob } from '../lib/myJobGroups'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const achievementStore = useAchievementStore()
 const {
   selectedJob,
   activeTab,
@@ -144,6 +167,11 @@ function updateGuestFloat() {
 }
 onMounted(() => window.addEventListener('scroll', updateGuestFloat, { passive: true }))
 
+// 보던 직업으로 돌아오기(정19) — 비회원이 여기서 검사·가입·로그인으로 넘어갈 때 이 직업 코드를 이 탭에 한 칸 기억한다(덮어쓰기).
+//   가입·로그인을 마치는 곳이 꺼내 이리로 데려오고, 그 이동의 표시(history state)로 띠를 한 번 띄운다
+const returned = ref(!!(window.history.state as Record<string, unknown> | null)?.[RETURNED_STATE])
+const GUEST_EXITS = ['/start', '/self-understanding', '/onboarding']
+
 // 못 불러왔을 때 '다시 시도'(2026-11-26)
 function reloadJob() {
   const code = String(route.params.jobCode ?? '')
@@ -159,6 +187,8 @@ const myGroups = useMyJobGroups()
 const recommendGroupName = computed(() =>
   myGroups.state.value === 'ready' ? groupForJob(myGroups.groups.value, selectedJob.value?.jobCode)?.name ?? null : null
 )
+// 검사 알약(정13) — 검사를 안 한 회원에게만
+const showTestPill = computed(() => authStore.isLoggedIn && myGroups.state.value === 'noSurvey')
 
 async function handleToggleLike() {
   if (!authStore.isLoggedIn) {
@@ -185,43 +215,103 @@ const showSetTargetBtn = computed(() =>
   authStore.isLoggedIn && targetLoaded.value && !!selectedJob.value && (!isCurrentTarget.value || targetJustSet.value)
 )
 
-async function handleSetTarget() {
-  if (!selectedJob.value) return
+// 목표를 정한 뒤 갈래(2026-12-30 LHT-072 ①-다 · 정7·14):
+//   진로설계 [변경]에서 왔으면 → 정하고 그 화면으로(예전 그대로)
+//   진로 여정에서 왔으면 → 정하고 바로 빠른 길(내 진로상황)
+//   그 밖 → 그 자리에 두고 알림. 계획이 없으면 '오늘 할 일 만들기', 있으면 바꿔도 계획은 그대로라고 밝히고 '새 목표로 계획 다시 짜기 ›'
+const TARGET_RETURN_KEY = 'lh_target_return'
+const changeOpen = ref(false)
+const changePlanJob = ref('')      // 확인 판에 보일 지금 계획의 직업 — 계획이 없으면 ''
+const changePlanId = ref<string | null>(null)
+const changeTitle = computed(() => {
+  const t = selectedJob.value?.title ?? ''
+  return `목표를 ${t}${josaRo(t)} 바꿀까요?`
+})
 
-  // /main/before 스테퍼(2단계)·진로설계 [변경]에서 진입했으면 확인 후 설정 → 그 화면으로 복귀
-  const returnTo = sessionStorage.getItem('lh_target_return')
-  const prev = currentTarget.value ? (currentTarget.value.title ?? currentTarget.value.ref) : ''
-  const message = prev
-    ? `목표진로를 '${prev}'에서 '${selectedJob.value.title}'(으)로 바꿀까요?`
-    : '목표진로로 설정하시겠습니까?'
-  if ((returnTo || prev) && !confirm(message)) return
-
+async function saveTarget(setFrom: TargetSetFrom): Promise<TargetCareer | null> {
+  const job = selectedJob.value
+  if (!job) return null
   settingTarget.value = true
   try {
-    const { data } = await updateTargetCareer({
-      refType: 'jobCode',
-      ref: selectedJob.value.jobCode,
-      setFrom: targetSetFromReturn(returnTo),
-    })
-    if (data.success) {
-      currentTarget.value = { refType: 'jobCode', ref: selectedJob.value.jobCode, title: selectedJob.value.title }
-      if (returnTo) {
-        sessionStorage.removeItem('lh_target_return')
-        router.push(returnTo)
-        return
-      }
-      targetJustSet.value = true
-      setTimeout(() => { targetJustSet.value = false }, 2200)
-    }
-  } catch { /* ignore */ } finally {
+    const { data } = await updateTargetCareer({ refType: 'jobCode', ref: job.jobCode, setFrom })
+    if (!data.success) throw new Error('target not saved')
+    const next: TargetCareer = { refType: 'jobCode', ref: job.jobCode, title: job.title }
+    currentTarget.value = next
+    return next
+  } catch {
+    showToast('목표를 정하지 못했어요. 다시 눌러 주세요.', 3000)
+    return null
+  } finally {
     settingTarget.value = false
   }
+}
+
+function flashDone() {
+  targetJustSet.value = true
+  setTimeout(() => { targetJustSet.value = false }, 2200)
+}
+
+async function handleSetTarget() {
+  const job = selectedJob.value
+  if (!job || settingTarget.value) return
+  const returnTo = sessionStorage.getItem(TARGET_RETURN_KEY)
+  const prev = currentTarget.value ? (currentTarget.value.title ?? currentTarget.value.ref) : ''
+
+  if (returnTo === '/career-design') {
+    const message = prev ? `목표진로를 '${prev}'에서 '${job.title}'(으)로 바꿀까요?` : '목표진로로 설정하시겠습니까?'
+    if (!confirm(message)) return
+    if (!await saveTarget('design')) return
+    sessionStorage.removeItem(TARGET_RETURN_KEY)
+    router.push(returnTo)
+    return
+  }
+  if (returnTo === '/main/before') {
+    const next = await saveTarget('journey')
+    if (!next) return
+    sessionStorage.removeItem(TARGET_RETURN_KEY)
+    await startQuickPlan(router, next)
+    return
+  }
+
+  settingTarget.value = true
+  const planId = await activePlanId().finally(() => { settingTarget.value = false })
+  changePlanId.value = planId
+  changePlanJob.value = planId ? achievementStore.plan?.targetJob ?? '' : ''
+  if (planId || prev) { changeOpen.value = true; return }
+  await setHere()
+}
+
+async function confirmChange() {
+  changeOpen.value = false
+  await setHere()
+}
+
+/** 여정 밖에서 정한다 — 그 자리에 두고 알림 */
+async function setHere() {
+  const job = selectedJob.value
+  if (!job) return
+  const setFrom: TargetSetFrom = returned.value ? 'return' : targetSetFromReturn(sessionStorage.getItem(TARGET_RETURN_KEY))
+  const next = await saveTarget(setFrom)
+  if (!next) return
+  flashDone()
+  const planId = changePlanId.value
+  if (planId) {
+    const old = changePlanJob.value
+    showToast(`목표를 ${job.title}${josaRo(job.title)} 바꿨어요.`, 6000,
+      { label: '새 목표로 계획 다시 짜기 ›', run: () => { router.push(planDetailPath(planId)) } },
+      old ? `지금 계획은 ${old} 계획 그대로예요.` : undefined)
+    return
+  }
+  showToast(`${job.title}${josaEulReul(job.title)} 목표로 정했어요`, 6000,
+    { label: '오늘 할 일 만들기', run: () => { startQuickPlan(router, next) } },
+    '목표는 해 보면서 바꿔도 괜찮아요.')
 }
 
 // 직업 상세에서 다른 직업 상세로(관련 직업·비슷한 직업의 전망 칩) — 같은 화면을 다시 쓰므로 onMounted 가 다시 안 돈다.
 //   주소의 직업 코드가 바뀌면 그 직업을 새로 읽는다(뒤로 가기로 돌아올 때도). 2026-11-19 관련 직업 링크
 watch(() => route.params.jobCode, async (code, prev) => {
   if (typeof code === 'string' && code && code !== prev) {
+    returned.value = false
     await loadJob(code)
     restoreReturn()
   }
@@ -233,7 +323,10 @@ function rememberReturn(fromPath: string) {
   saveDetailReturn(fromPath, activeTab.value, window.scrollY)
 }
 onBeforeRouteUpdate((to, from) => { if (to.params.jobCode !== from.params.jobCode) rememberReturn(from.fullPath) })
-onBeforeRouteLeave((_to, from) => rememberReturn(from.fullPath))
+onBeforeRouteLeave((to, from) => {
+  rememberReturn(from.fullPath)
+  if (!authStore.isLoggedIn && GUEST_EXITS.some(p => to.path.startsWith(p))) rememberReturnJob(from.params.jobCode)
+})
 async function restoreReturn() {
   stopRestore?.()
   const back = takeDetailReturn(route.fullPath, window.history.state)

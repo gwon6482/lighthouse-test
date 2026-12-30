@@ -16,6 +16,10 @@
         <span class="job-detail-header__recommend-icon" aria-hidden="true"><AppIcon name="ui-sparkle" /></span>
         <span>내 추천 직무 '{{ recommendGroup }}'의 직업이에요</span>
       </p>
+      <!-- 검사 알약(정13, 2026-12-30 LHT-072 ①-다) — 검사를 안 한 회원에게만. 이 직업 하나의 맞음을 판정하지 않으므로 '나를 알아보기'로 -->
+      <RouterLink v-if="testPill" to="/self-understanding" class="job-detail-header__test-pill">
+        <span>나를 알아보기 · 검사 약 20분</span>
+      </RouterLink>
     </div>
 
     <button
@@ -53,6 +57,8 @@ defineProps<{
   isLiked: boolean
   /** 이 직업이 든 내 추천 직무 이름 — 없으면 배지 없음 */
   recommendGroup?: string | null
+  /** 검사를 안 한 회원 — '나를 알아보기' 알약 */
+  testPill?: boolean
 }>()
 
 const emit = defineEmits<{

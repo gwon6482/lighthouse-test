@@ -165,6 +165,7 @@ import { req } from '@/shared/api'
 import AppIcon from '@/shared/components/AppIcon.vue'
 import { safeBack } from '@/shared/utils/navigation'
 import { dropAfterLogin, rememberAfterLogin, takeAfterLogin } from '@/shared/auth/afterLogin'
+import { takeReturnJobRoute } from '@/shared/auth/returnJob'
 import { loadBrowseAxes } from '@/modules/encyclopedia/composables/useJobBrowse'
 import { takeAccountDeleted } from '@/shared/auth/farewell'
 
@@ -273,7 +274,9 @@ async function handleLogin() {
     await achievementStore.loadActivePlan()
     // 활성 진로계획 유무에 따라 설계 전/후 메인으로 (설계 후 메인 = 진로달성)
     // 넘어온 곳(?next=)이 있으면 그리로 돌아간다 — 없으면 예전처럼 설계 전/후 메인
-    router.replace(takeAfterLogin() ?? (achievementStore.hasActivePlan ? '/career-achievement' : '/main/before'))
+    // 진로백과를 보다 로그인했으면 보던 직업으로(정19) — 꺼내면 지우므로 넘어온 곳(?next=)이 있어도 먼저 꺼낸다
+    const backToJob = takeReturnJobRoute()
+    router.replace(takeAfterLogin() ?? backToJob ?? (achievementStore.hasActivePlan ? '/career-achievement' : '/main/before'))
   } catch (e: any) {
     error.value = e.response?.data?.error ?? '로그인 중 오류가 발생했어요.'
     // 401 = 이메일/비번이 안 맞는다. 소셜 전용 계정이면 **영원히 안 맞는다**(passwordHash 가 없다).

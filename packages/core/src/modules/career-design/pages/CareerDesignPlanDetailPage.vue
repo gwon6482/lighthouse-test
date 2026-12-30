@@ -170,6 +170,8 @@
         <button class="cd-detail__btn-danger" @click="onDelete">삭제하기</button>
         <button class="cd-detail__btn-primary" @click="goEdit">수정하기</button>
       </div>
+      <!-- 다른 목표로 새로 짜는 길(다-15, 2026-12-30 LHT-072 ①-다) — 갈아타기(LHT-084)가 나오기 전까지 유일한 길을 밝힌다 -->
+      <p class="cd-detail__redo">지금 계획을 지우면 새로 짤 수 있어요. 지운 계획은 30일 동안 휴지통에 있어요.</p>
 
     </div>
 
@@ -468,6 +470,14 @@ const closeProject = () => { selectedProject.value = null }
     display: flex;
     gap: 8px;
     padding: 16px 0 0;
+  }
+
+  &__redo {
+    margin: 10px 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: #5f646c;
+    word-break: keep-all;
   }
 
   &__btn-primary,

@@ -30,6 +30,7 @@ import AppIcon from '@/shared/components/AppIcon.vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth'
+import { takeReturnJobRoute } from '@/shared/auth/returnJob'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -37,8 +38,8 @@ const authStore = useAuthStore()
 const name = computed(() => authStore.user?.name ?? authStore.user?.email?.split('@')[0] ?? '회원')
 
 function start() {
-  // 갓 가입한 사용자는 진로계획이 없으므로 '설계 전' 메인으로
-  router.replace('/main/before')
+  // 갓 가입한 사용자는 진로계획이 없으므로 '설계 전' 메인으로 — 진로백과를 보다 가입했으면 보던 직업으로(정19)
+  router.replace(takeReturnJobRoute() ?? '/main/before')
 }
 </script>
 
