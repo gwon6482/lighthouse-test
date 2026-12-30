@@ -9,10 +9,9 @@ import { useAchievementStore } from '@/shared/stores/achievement'
 import { clearAccountScope } from '@/shared/auth/accountScope'
 import { useDevDate } from '@/shared/utils/dev-date'
 import { Q1, Q2, Q2_NONE, Q3 } from '@/modules/onboarding/lib/signupWizard'
-import { qaStage, setQaStage, STAGE_LABEL, STAGE_ORDER, type QaResettable, type QaStage } from './qaAccount'
+import { QA_WIZARD_PATH, qaStage, setQaStage, STAGE_LABEL, STAGE_ORDER, type QaResettable, type QaStage } from './qaAccount'
 import { weekStartKey } from './qaDate'
 
-const WIZARD_PATH = '/onboarding/signup?social=1'
 const MAX_WEEK = 520
 
 const auth = useAuthStore()
@@ -58,18 +57,21 @@ async function go(stage: QaResettable) {
   try {
     await setQaStage(stage, stage === 'survey' ? { ...answers, concerns: [...answers.concerns] } : undefined)
     clearAccountScope()
-    window.location.replace(stage === 'signup' ? WIZARD_PATH : '/')
+    window.location.replace(stage === 'signup' ? QA_WIZARD_PATH : '/')
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : '바꾸지 못했어요.'
     busy.value = false
   }
 }
 
-const planStart = computed(() => (achievement.hasActivePlan ? achievement.plan?.startDate || '' : ''))
+const plan = computed(() => (achievement.hasActivePlan ? achievement.plan : null))
+const planStart = computed(() => plan.value?.startDate || '')
 function goWeek() {
   const n = Math.min(MAX_WEEK, Math.max(1, Math.floor(Number(week.value) || 1)))
   if (!planStart.value) return
-  setDevDate(weekStartKey(planStart.value, n))
+  const key = weekStartKey(planStart.value, n, plan.value?.reviewDay)
+  if (!key) { error.value = '계획 시작일을 읽지 못했어요.'; return }
+  setDevDate(key)
   window.location.replace('/career-achievement')
 }
 </script>

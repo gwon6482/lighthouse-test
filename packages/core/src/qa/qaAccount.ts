@@ -28,6 +28,9 @@ export const STAGE_LABEL: Record<QaStage, string> = {
 
 const QA_DATE_HEADER = 'x-qa-today'
 
+/** S0 뒤 가는 가입 설문 화면 — 시험 계정은 메일 코드를 받지 않으니 소셜 가입과 같은 길(계정 단계 건너뜀)을 쓴다 */
+export const QA_WIZARD_PATH = '/onboarding/signup?social=1'
+
 /** 지금 로그인한 계정이 시험 계정인가 · 그 단계. 모르면(확인 전·실패) qa=false */
 export const qaActive = ref(false)
 export const qaStage = ref<QaStage | null>(null)

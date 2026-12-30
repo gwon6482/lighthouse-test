@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth'
 import { useDevDate } from '@/shared/utils/dev-date'
-import { clearQaAccount, qaActive, qaStage, refreshQaAccount, STAGE_LABEL } from './qaAccount'
+import { clearQaAccount, QA_WIZARD_PATH, qaActive, qaStage, refreshQaAccount, STAGE_LABEL } from './qaAccount'
 import { shortDateLabel } from './qaDate'
 import QaDatePanel from './QaDatePanel.vue'
 import QaStatePanel from './QaStatePanel.vue'
@@ -30,6 +30,16 @@ watch(
 )
 
 const onSurvey = computed(() => route.path === SURVEY_PATH)
+// 서버는 가입 설문 답(onboarding.answeredAt)이 없으면 늘 S0 으로 본다 — 위저드를 벗어나면 다음 되돌리기가 409 로 막히니 알려 준다
+const wizardPending = computed(() => qaStage.value === 'signup' && !route.path.startsWith('/onboarding/signup'))
+const goWizard = () => window.location.assign(QA_WIZARD_PATH)
+// 위저드를 마치고 나오면 단계가 바뀌었을 수 있다 — S0 인 동안만 화면을 옮길 때 다시 묻는다
+watch(
+  () => route.path,
+  (path, prev) => {
+    if (qaStage.value === 'signup' && prev?.startsWith('/onboarding/signup') && !path.startsWith('/onboarding/signup')) void refreshQaAccount()
+  },
+)
 
 function toggle() {
   open.value = !open.value
@@ -40,6 +50,11 @@ function toggle() {
 <template>
   <div v-if="qaActive" class="qa-dock">
     <QaSurveyAutoplay v-if="onSurvey && !open" class="qa-dock__auto" />
+
+    <div v-if="wizardPending && !open" class="qa-dock__hint" role="status">
+      <span>가입 설문을 먼저 끝내 주세요.</span>
+      <button type="button" class="qa-btn" @click="goWizard">가입 설문으로</button>
+    </div>
 
     <div v-if="open" id="qa-dock-panel" class="qa-dock__panel" role="dialog" aria-label="QA 막대">
       <div class="qa-dock__head">
@@ -93,6 +108,16 @@ function toggle() {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   }
   &__stage { color: #9ca3af; font-weight: 600; }
+  &__hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: #1f2329;
+    color: #fcd34d;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  }
 
   &__panel {
     width: min(360px, calc(100vw - 16px));

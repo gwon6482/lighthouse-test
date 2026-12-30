@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { getTodayKey, useDevDate } from '@/shared/utils/dev-date'
 import { useAchievementStore } from '@/shared/stores/achievement'
+import { parseDateKey } from '@/modules/career-design/composables/usePlanTimeline'
 import { shiftDateKey, shortDateLabel, weekNumberOf } from './qaDate'
 
 const route = useRoute()
@@ -13,9 +14,10 @@ const { devDate, setDevDate } = useDevDate()
 const achievement = useAchievementStore()
 
 const todayKey = computed(() => getTodayKey())
-const planStart = computed(() => (achievement.hasActivePlan ? achievement.plan?.startDate || '' : ''))
-const week = computed(() => (planStart.value ? weekNumberOf(planStart.value, todayKey.value) : 0))
-const beforePlan = computed(() => !!planStart.value && todayKey.value < planStart.value)
+const plan = computed(() => (achievement.hasActivePlan ? achievement.plan : null))
+const planStart = computed(() => (plan.value && parseDateKey(plan.value.startDate) ? plan.value.startDate.slice(0, 10) : ''))
+const week = computed(() => (planStart.value ? weekNumberOf(planStart.value, todayKey.value, plan.value?.reviewDay) : 0))
+const beforePlan = computed(() => !!planStart.value && week.value === 0)
 
 function apply(key: string | null) {
   setDevDate(key)
