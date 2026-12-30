@@ -2,7 +2,8 @@
 // 계정 상태 되돌리기(테스트 셸 QA 막대, 2026-12-30 LHT-093 정할 것 1~5).
 // 서버가 자기 계정만 되돌린다(POST /api/qa/state). 바꾼 뒤 기기에 남은 계정 사본을 비우고(clearAccountScope) 앱을 새로 열어
 // 진입 가드가 새 상태에 맞는 화면으로 보낸다. S0 은 메일 코드를 받을 수 없는 시험 계정이라 가입 설문 화면(소셜 가입과 같은 길)으로 보낸다.
-// S5 는 진행 중 계획의 N주차 첫날로 날짜를 옮긴다(S4 앞으로 건너뛰기는 2단계).
+// S4 는 앞으로 건너뛰기 — S3(목표 정함)에서 첫 예시 계획 그대로 진로설계를 마친다(qaForwardDesign, 2단계).
+// S5 는 진행 중 계획의 N주차 첫날로 날짜를 옮긴다.
 import { computed, reactive, ref } from 'vue'
 import { useAuthStore } from '@/shared/stores/auth'
 import { useAchievementStore } from '@/shared/stores/achievement'
@@ -11,6 +12,7 @@ import { useDevDate } from '@/shared/utils/dev-date'
 import { Q1, Q2, Q2_NONE, Q3 } from '@/modules/onboarding/lib/signupWizard'
 import { QA_WIZARD_PATH, qaStage, setQaStage, STAGE_LABEL, STAGE_ORDER, type QaResettable, type QaStage } from './qaAccount'
 import { weekStartKey } from './qaDate'
+import { forwardToDesigned, QaForwardError } from './qaForwardDesign'
 
 const MAX_WEEK = 520
 
@@ -46,6 +48,20 @@ function toggleConcern(v: number) {
   if (v === Q2_NONE) { answers.concerns = answers.concerns.includes(v) ? [] : [v]; return }
   const rest = answers.concerns.filter((x) => x !== Q2_NONE)
   answers.concerns = rest.includes(v) ? rest.filter((x) => x !== v) : [...rest, v]
+}
+
+async function goForward() {
+  if (busy.value || qaStage.value !== 'design') return
+  if (!window.confirm('목표 직업의 첫 예시 계획 그대로 진로설계를 마칠까요?\n오늘 시작하는 진행 중 계획이 생겨요.')) return
+  busy.value = true
+  error.value = ''
+  try {
+    await forwardToDesigned()
+    window.location.replace('/career-achievement')
+  } catch (e: unknown) {
+    error.value = e instanceof QaForwardError ? e.message : '진로설계를 마치지 못했어요. 잠시 뒤 다시 해 주세요.'
+    busy.value = false
+  }
 }
 
 async function go(stage: QaResettable) {
@@ -110,6 +126,14 @@ function goWeek() {
             </label>
           </fieldset>
         </details>
+      </li>
+
+      <li class="qa-row">
+        <div class="qa-row__text">
+          <span class="qa-row__name">S4 진로설계 완료</span>
+          <span class="qa-row__desc">S3에서 첫 예시 계획 그대로 마쳐요</span>
+        </div>
+        <button type="button" class="qa-btn" :disabled="busy || qaStage !== 'design'" @click="goForward">건너뛰기</button>
       </li>
 
       <li class="qa-row">
