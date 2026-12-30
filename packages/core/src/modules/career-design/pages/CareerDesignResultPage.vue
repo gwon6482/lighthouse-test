@@ -185,15 +185,6 @@
       <button v-if="editing" class="cd-result__btn-primary" :disabled="finishing" @click="finishEdit">
         {{ finishing ? '저장 중...' : '저장하고 돌아가기' }}
       </button>
-      <!-- /main/before 스테퍼(3단계)에서 진입한 경우: 설계 완료 → 복귀 -->
-      <button
-        v-else-if="fromMainBefore"
-        class="cd-result__btn-primary"
-        :disabled="finishing"
-        @click="finishDesign"
-      >
-        {{ finishing ? '이동 중...' : '다음으로' }}
-      </button>
       <!-- 그 밖: 바로 진로달성으로. 이번 주 일정은 홈이 계획대로 만들어 두고, 바꾸고 싶으면 마이 › 주간 일정 조정(2026-11-03) -->
       <button v-else class="cd-result__btn-primary" :disabled="finishing" @click="startNow">
         {{ finishing ? '시작하는 중...' : '지금 시작하기' }}
@@ -246,8 +237,8 @@ onMounted(async () => {
 
 const userName = computed(() => authStore.user?.name ?? authStore.user?.email?.split('@')[0] ?? '회원')
 
-// /main/before 스테퍼(3단계)에서 진입했는지
-const fromMainBefore = ref(!!sessionStorage.getItem('lh_plan_return'))
+// 진로 여정 시작의 3단계(lh_plan_return → '다음으로' → 여정으로 돌아감)는 2026-12-30 없앴다(LHT-072 ①-다) — 여정은 두 단계이고,
+// 계획이 있으면 여정 화면이 홈으로 보낸다. 어디서 왔든 '지금 시작하기'로 홈
 const finishing = ref(false)
 
 // 설계를 마친 계획을 active 로 — 진로달성(홈)은 active 계획만 읽는다.
@@ -260,14 +251,6 @@ async function activatePlan(): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-async function finishDesign() {
-  finishing.value = true
-  await activatePlan() // 실패해도 복귀는 진행
-  finishing.value = false
-  sessionStorage.removeItem('lh_plan_return')
-  router.push('/main/before')
 }
 
 // 수정 마침 — 들고 있던 변경을 한 번에 저장(commitEdit)하고, 진로달성이 바뀐 계획을 다시 읽게 한 뒤 계획 상세로

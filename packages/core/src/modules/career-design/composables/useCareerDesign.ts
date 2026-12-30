@@ -167,6 +167,7 @@ export function useCareerDesign() {
     draftPlan.targetJobCode = undefined
     draftPlan.templateTrack = undefined
     draftPlan.origin = undefined
+    draftPlan.quick = undefined
     draftPlan.datedExpired = undefined
     draftPlan.timeline = []
     draftTimeline.value = []

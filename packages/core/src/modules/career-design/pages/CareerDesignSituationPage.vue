@@ -5,19 +5,25 @@
     <CdYellowHeader
       title="진로계획 세우기"
       :subtitle="prep ? `${prep.displayName} 예시 계획을 내 상황에 맞춰요` : '내 상황에 맞춰 계획을 준비해요'"
-      back-to="/career-design"
+      back-fallback="/career-design"
     />
+    <!-- 뒤로 가기는 온 곳으로(◇D) — 진로 여정·직업 상세·진로계획 첫 화면·예시 계획 어디서 와도 -->
+    <CdQuickSteps :no="1" />
     <div class="cd-situ__body">
       <p v-if="loading" class="cd-situ__loading">불러오는 중이에요…</p>
       <template v-else>
         <div class="cd-situ__titlebar">
           <h2 class="cd-situ__title">내 진로상황</h2>
-          <button type="button" class="cd-situ__skip" @click="skip">건너뛰기</button>
         </div>
         <p class="cd-situ__sub">적은 내용은 마이페이지에서 언제든 고칠 수 있어요</p>
         <CareerSituationForm v-model="draft" :prep="prep" :job-code="jobCode" :job-title="jobTitle" :prefilled-school="prefilledSchool" mode="step" />
         <p v-if="error" class="cd-situ__error">{{ error }}</p>
         <button type="button" class="cd-situ__cta" :disabled="saving" @click="next">{{ saving ? '저장하는 중이에요…' : '내 상황에 맞춘 플랜 보기' }}</button>
+        <!-- 입력은 선택이다(처리방침 '입력하지 않아도 서비스를 이용할 수 있으며') — 큰 버튼 아래, 같은 무게로 읽히게(법률 1차 2절, 2026-12-09 시안 ⑥) -->
+        <button type="button" class="cd-situ__skip" :disabled="saving" @click="skip">
+          <span class="cd-situ__skip-label">적지 않고 넘어가기</span>
+          <small>적으면 이미 한 걸음이 계획에서 빠져요</small>
+        </button>
       </template>
     </div>
   </div>
@@ -27,6 +33,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CdYellowHeader from '../components/CdYellowHeader.vue'
+import CdQuickSteps from '../components/CdQuickSteps.vue'
 import CareerSituationForm from '../components/CareerSituationForm.vue'
 import { loadLibraryPlan } from '../composables/useHelperExamples'
 import { emptyProfile, hasAnything, initialDraft, useCareerProfile } from '../composables/useCareerProfile'
@@ -99,11 +106,15 @@ async function next() {
   &__loading { font-size: 13px; color: #999; padding: 40px 0; text-align: center; }
   &__titlebar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 4px 0; }
   &__title { font-size: 19px; font-weight: 800; color: #222; }
+  // 적지 않고 넘어가기 — 큰 버튼 아래 가운데, 누르는 자리 44px 이상. 작은 글도 흰 바탕 대비 4.5:1 이상(#5F646C)
   &__skip {
-    border: 0; background: none; padding: 4px; font-family: inherit; font-size: 13px; font-weight: 700; color: #777;
-    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
-    &:focus-visible { outline: 2px solid #FFC700; outline-offset: 2px; border-radius: 6px; }
+    align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-height: 44px; border: 0; background: none; padding: 8px 12px; font-family: inherit; cursor: pointer;
+    &:disabled { opacity: 0.6; cursor: default; }
+    &:focus-visible { outline: 2px solid #FFC700; outline-offset: 2px; border-radius: 8px; }
+    small { font-size: 12px; color: #5F646C; }
   }
+  &__skip-label { font-size: 14px; font-weight: 700; color: #444; text-decoration: underline; text-underline-offset: 3px; }
   &__sub { font-size: 12.5px; color: #999; padding: 0 4px 4px; }
   &__error { font-size: 13px; color: #E05050; padding: 0 4px; }
   &__cta {

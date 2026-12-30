@@ -17,6 +17,8 @@ import { useCareerDesign } from '../composables/useCareerDesign'
 
 const props = defineProps<{
   title: string; subtitle?: string; color?: string; backTo?: string
+  /** backTo 없이 온 곳으로 돌아갈 때, 앞 기록이 없으면(새로고침·바로 열기) 갈 곳. 기본 '/' */
+  backFallback?: string
   /** 진로계획 수정 중 — 꺾쇠는 이전 단계가 아니라 '수정 취소'(확인 후 아무것도 저장하지 않고 마이페이지로). 이전 단계는 하단 '이전으로' */
   cancelEdit?: boolean
 }>()
@@ -31,7 +33,7 @@ function onBackClick() {
     return
   }
   if (props.backTo) router.push(props.backTo)
-  else safeBack(router, '/')
+  else safeBack(router, props.backFallback ?? '/')
 }
 
 const isYellow = computed(() => !props.color || props.color === '#FFC700')

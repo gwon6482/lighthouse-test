@@ -189,6 +189,7 @@ export interface DraftPlan {
   targetJobCode?: string    // 목표 직업의 진로백과 코드(로컬만) — 예시 진로설계(템플릿·도우미 추천)를 이 코드로 찾는다. 직접 적은 목표면 비어 있다
   templateTrack?: string | null   // 템플릿 화면에서 고른 갈래(로컬만) — 도우미 추천이 같은 갈래의 프로젝트를 보여 준다
   origin?: PlanOrigin       // 계획을 만든 방법(로컬 — 서버에는 계획을 처음 만들 때 한 번 보낸다, 측정 칸 LHT-083)
+  quick?: boolean           // 빠른 길(예시 계획 '이대로 시작하기' → 속도 → 홈, 2026-12-09 ◇C). 로컬만 — 서버로 보내지 않는다(F3). 프로젝트 객체에 달지 않는다
   datedExpired?: string[]   // 계획 시작일이 옮겨져 정한 날짜가 지나 주 수로 바꾼 걸음의 알림 한 줄씩(로컬만, 2026-11-25 lib/projectDates.expiredLine)
   timeline: TimelineMonth[]
 }

@@ -5,6 +5,7 @@
       :subtitle="prep ? `${prep.displayName} 예시 계획에서 시작해요` : '라이트하우스가 미리 설계한 진로계획에서 시작해요'"
       back-to="/career-design/situation"
     />
+    <CdQuickSteps :no="2" />
 
     <div class="cd-tpl__body">
 
@@ -57,7 +58,12 @@
           <span class="cd-tpl__situ-text">{{ situationLine }}</span>
           <button type="button" class="cd-tpl__situ-edit" @click="router.push('/career-design/situation')">고치기</button>
         </div>
-        <button v-else type="button" class="cd-tpl__situ-link" @click="router.push('/career-design/situation')">내 진로상황에 맞춰 보기 <AppIcon name="ui-chevron-right" /></button>
+        <!-- 내 진로상황을 적지 않았으면(건너뜀·비어 있음) 처음부터 전부 하는 계획이라는 것을 먼저(2026-12-09 정4 · C3). 첫 걸음은 펼친 첫 카드에서 -->
+        <div v-else-if="firstStep" class="cd-tpl__full">
+          <strong class="cd-tpl__full-title">처음부터 전부 하는 계획이에요</strong>
+          <p class="cd-tpl__full-text">{{ firstStepLine(firstStep) }} 관련 학과에 다니거나 이미 해 둔 것이 있으면 적은 만큼 빠져요.</p>
+          <button type="button" class="cd-tpl__full-link" @click="router.push('/career-design/situation')">내 진로상황 적기 <AppIcon name="ui-chevron-right" /></button>
+        </div>
 
         <!-- 갈래 — 준비하는 길이 갈리는 직업만. 진로백과 준비과정 탭과 같은 말을 쓴다 -->
         <div v-if="prep.tracks.length > 1" class="cd-tpl__tracks">
@@ -184,7 +190,12 @@
 
           <!-- 시작하면 첫 4주 오늘 할 일(2026-12-09 정20-E) — 시작 버튼 바로 위. 속도 화면과 같은 배치 함수로 센다 -->
           <FirstWeeksBox :projects="t.projects" :start-date="startKey" :hours="previewHours(t)" :age="auth.user?.age" :csat-rest="t.stage === 'mine' && csatTaken" />
-          <button type="button" class="cd-tpl__start" @click="startFrom(t)">이 템플릿으로 시작하기</button>
+          <!-- 시작 버튼 둘은 펼친 카드 안, 걸음 목록 아래에만(C1). 이대로 = 속도만 고르고 바로 홈(빠른 길) · 고쳐서 = 프로젝트 구성부터 여섯 단계 -->
+          <div class="cd-tpl__starts">
+            <button type="button" class="cd-tpl__start" @click="startFrom(t, true)">이대로 시작하기</button>
+            <button type="button" class="cd-tpl__start cd-tpl__start--edit" @click="startFrom(t, false)">고쳐서 시작하기</button>
+          </div>
+          <p class="cd-tpl__after">해 보다가 다른 직업으로 바꾸고 싶으면 계획을 새로 짤 수 있어요.</p>
         </div>
       </article>
       </template>
@@ -215,6 +226,9 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CdYellowHeader from '../components/CdYellowHeader.vue'
+import CdQuickSteps from '../components/CdQuickSteps.vue'
+import { firstStepLine } from '../lib/quickStart'
+import { weekdayOf } from '../lib/firstWeeks'
 import PeriodTag from '../components/PeriodTag.vue'
 import { useCareerDesign } from '../composables/useCareerDesign'
 import { loadLibraryPlan } from '../composables/useHelperExamples'
@@ -420,13 +434,22 @@ const openId = ref<string | null>(null)
 watch(track, () => { openId.value = null })   // 갈래를 바꾸면 플랜이 통째로 바뀐다 — 펼친 것을 접는다
 // 내 상황 플랜은 펼친 채로 보여 준다(무엇을 왜 뺐는지가 카드 안에 있다). 접거나 다른 카드를 열면 그때부터 접힌다
 const mineCollapsed = ref(false)
-const isOpen = (t: PlanTemplate) => (t.stage === 'mine' ? !mineCollapsed.value && (openId.value === null || openId.value === t.id) : openId.value === t.id)
+// 내 상황을 적지 않은 사람에게도 첫 카드를 펼친 채로 연다(C2, 2026-12-09). 무엇이든 한 번 접거나 펴면 그때부터는 누른 대로.
+// 먼저 거치는 직업이 있는 직업(경력직)의 자기 계획은 지금처럼 접어 둔다(B-10)
+const firstOpenByDefault = ref(true)
+const defaultOpenId = computed(() => (!mine.value && firstOpenByDefault.value && !gateway.value ? shownTemplates.value[0]?.id ?? null : null))
+const isOpen = (t: PlanTemplate) => (t.stage === 'mine'
+  ? !mineCollapsed.value && (openId.value === null || openId.value === t.id)
+  : openId.value === t.id || (openId.value === null && defaultOpenId.value === t.id))
 function toggle(t: PlanTemplate) {
   const open = isOpen(t)
+  firstOpenByDefault.value = false
   if (t.stage === 'mine') mineCollapsed.value = open
   else if (!open) mineCollapsed.value = true
   openId.value = open ? null : t.id
 }
+// 정4 상자의 첫 걸음 — 펼친 첫 카드(내 상황을 적지 않았으면 처음부터 전부 하는 플랜)의 첫 걸음
+const firstStep = computed(() => (situationOn.value ? null : shownTemplates.value[0]?.projects[0] ?? null))
 
 
 const countOf = (t: PlanTemplate, c: ProjectCategory) => t.projects.filter((p) => p.category === c).length
@@ -443,15 +466,21 @@ function startManual() {
   else startManualPlan(router, targetTitle.value, prep.value?.jobCode)
 }
 
-// 템플릿으로 임시 계획을 채우고 프로젝트 구성으로 — 고친 뒤 타임라인·루틴을 거쳐 맨 끝 목표 설정에서 이름·기간을 정한다
-function startFrom(t: PlanTemplate) {
+// 템플릿으로 임시 계획을 채운다.
+//   고쳐서 시작하기 — 프로젝트 구성으로. 고친 뒤 타임라인·루틴을 거쳐 맨 끝 목표 설정에서 이름·기간을 정한다
+//   이대로 시작하기(빠른 길, 2026-12-09 4-3) — 시작 요일을 시작한 날의 요일로 채우고(◇B — 배치 전에) 속도 화면으로. 거기서 저장하고 홈
+function startFrom(t: PlanTemplate, quick: boolean) {
   resetDraftPlan()
   draftPlan.name = t.name
   draftPlan.targetJob = t.jobTitle
   draftPlan.targetJobCode = t.jobCode       // 도우미 추천이 같은 직업·같은 갈래의 예시를 보여 준다
   draftPlan.templateTrack = t.track
-  draftPlan.origin = 'edit'
+  draftPlan.origin = quick ? 'quick' : 'edit'
   draftPlan.startDate = toDateKey(getToday())
+  if (quick) {
+    draftPlan.quick = true
+    draftPlan.reviewDay = weekdayOf(draftPlan.startDate)
+  }
   // 종료일은 비워 둔다 — 맨 끝 목표 설정에서 타임라인 기준으로 추천한다(2026-10-20)
   // 새 id 를 붙이면 나란히 짝(alongside = 짝의 id)도 새 id 로 다시 잇는다 — 안 그러면 7급 PSAT·전문이 따로 놓이고 따로 센다(11-17 끝-끝에서 발견)
   const ids = new Map(t.projects.map((p) => [p.id, `${p.id}-${Math.random().toString(36).slice(2, 7)}`]))
@@ -465,7 +494,7 @@ function startFrom(t: PlanTemplate) {
       curriculum: p.curriculum?.map((w) => ({ ...w, items: [...w.items] })) ?? [],
     }
   })
-  router.push('/career-design/plan/projects')
+  router.push(quick ? '/career-design/plan/pace' : '/career-design/plan/projects')
 }
 </script>
 
@@ -540,7 +569,6 @@ function startFrom(t: PlanTemplate) {
   &__situ-label { flex: none; font-size: 11px; font-weight: 700; color: #8A6400; background: #FFF6D6; padding: 3px 8px; border-radius: 6px; }
   &__situ-text { flex: 1; min-width: 0; font-size: 12.5px; color: #555; overflow-wrap: anywhere; }
   &__situ-edit { flex: none; border: 0; background: none; padding: 4px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: #1D6FD8; cursor: pointer; }
-  &__situ-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 2px 4px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: #1D6FD8; cursor: pointer; }
   &__changed { background: #FFF8E6; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
   &__changed-title { font-size: 12px; font-weight: 800; color: #8A5A00; }
   &__changed-row {
@@ -693,8 +721,18 @@ function startFrom(t: PlanTemplate) {
   }
   &__manual-arrow { font-size: 20px; color: #bbb; flex-shrink: 0; }
 
+  &__starts { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+  &__after { font-size: 12px; line-height: 1.5; color: #5F646C; text-align: center; word-break: keep-all; }
+  // 정4 상자 — 내 진로상황을 적지 않은 사람(지금 '내 진로상황에 맞춰 보기' 자리)
+  &__full { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; background: #FFF8E6; }
+  &__full-title { font-size: 14.5px; font-weight: 800; color: #5C4500; }
+  &__full-text { font-size: 12.5px; line-height: 1.5; color: #6B4E12; word-break: keep-all; }
+  &__full-link {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 36px; border: 0; background: none; padding: 4px 0;
+    font-family: inherit; font-size: 13px; font-weight: 700; color: #1D6FD8; cursor: pointer;
+  }
   &__start {
-    margin-top: 4px;
+    margin-top: 0;
     width: 100%;
     padding: 16px;
     background: #FFC700;
@@ -706,6 +744,11 @@ function startFrom(t: PlanTemplate) {
     cursor: pointer;
 
     &:active { opacity: 0.85; }
+  }
+  // 고쳐서 시작하기 — 같은 자리의 둘째 버튼(시안 ph-ghost). 누르는 자리 44px 이상
+  &__start--edit {
+    padding: 12px; min-height: 44px; background: none; font-size: 15px; color: #444;
+    &:focus-visible { outline: 2px solid #FFC700; outline-offset: 2px; }
   }
 }
 </style>

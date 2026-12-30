@@ -6,7 +6,7 @@ import { useAchievementStore } from '@/shared/stores/achievement'
 import { useHardwareBack } from '@/shared/composables/useHardwareBack'
 import BottomNav from '@/shared/components/BottomNav.vue'
 import AppIcon from '@/shared/components/AppIcon.vue'
-import { appToast, appToastAction, runToastAction } from '@/shared/composables/useAppToast'
+import { appToast, appToastAction, appToastSub, runToastAction } from '@/shared/composables/useAppToast'
 import { DEV_DOCK_KEY } from '@/shared/qaSlot'
 
 const authStore = useAuthStore()
@@ -45,8 +45,10 @@ watch(() => authStore.user, (u) => {
 
   <!-- 잠깐 알림(useAppToast) — 앱 종료 안내와 같은 모양·자리. 화면 읽기 프로그램에도 읽힌다(role=status) -->
   <Transition name="exit-toast">
-    <div v-if="appToast && !showExitToast" :key="appToast" class="exit-toast app-toast" :class="{ 'app-toast--action': appToastAction }" role="status">
-      <AppIcon name="ui-check" :size="15" />{{ appToast }}
+    <div v-if="appToast && !showExitToast" :key="appToast" class="exit-toast app-toast" :class="{ 'app-toast--action': appToastAction, 'app-toast--two': appToastSub }" role="status">
+      <AppIcon name="ui-check" :size="15" />
+      <span v-if="appToastSub" class="app-toast__text">{{ appToast }}<small>{{ appToastSub }}</small></span>
+      <template v-else>{{ appToast }}</template>
       <button v-if="appToastAction" type="button" class="app-toast__action" @click="runToastAction">{{ appToastAction.label }}</button>
     </div>
   </Transition>
@@ -79,6 +81,27 @@ watch(() => authStore.user, (u) => {
   pointer-events: auto;
   padding-right: 6px;
 }
+// 두 줄 알림(2026-12-30) — 화면 폭 안에서 줄을 바꾼다. 버튼이 길면 아래 줄 오른쪽으로
+.app-toast--two {
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 11px 14px;
+  border-radius: 14px;
+  white-space: normal;
+  box-sizing: border-box;
+}
+.app-toast__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 12em;
+  min-width: 0;
+  font-weight: 600;
+  word-break: keep-all;
+  small { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.78); }
+}
+.app-toast--two .app-toast__action { margin-left: auto; }
 .app-toast__action {
   margin-left: 6px;
   padding: 6px 12px;

@@ -263,8 +263,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { fetchTargetCareer, updateTargetCareer } from '@/modules/encyclopedia/encyclopedia.api'
 import type { TargetCareer } from '@/modules/encyclopedia/encyclopedia.api'
 import JobGateBadges from '@/shared/components/JobGateBadges.vue'
-import { loadLibraryPlan } from '../composables/useHelperExamples'
-import { startManualPlan } from '../composables/startManualPlan'
+import { activePlanId, planDetailPath, startQuickPlan } from '../composables/startQuickPlan'
 
 const router = useRouter()
 const route = useRoute()
@@ -326,20 +325,15 @@ function runTyping() {
   }
 }
 
-// [진로계획 세우기] — 목표 직업에 예시 진로설계가 있으면 템플릿 화면, 없으면 바로 직접 설계(2026-11-11 사용자 결정 B안).
-// 진로백과에서 정한 목표(refType 'jobCode')는 모두 계획이 있다(진로계획 라이브러리, 2026-11-15~). 직접 적은 목표는 맞는 계획을 알 수 없어
-// 바로 직접 설계로 간다 — '준비 중'·직업 고르기 화면은 보이지 않는다(사용자: 요청한 적 없는 화면)
+// [진로계획 세우기] — 목표 직업에 예시 진로설계가 있으면 내 진로상황 → 예시 계획, 없으면 바로 직접 설계(2026-11-11 B안 · 2026-11-16).
+// 직접 적은 목표는 맞는 계획을 알 수 없어 바로 직접 설계로 간다 — '준비 중'·직업 고르기 화면은 보이지 않는다(사용자: 요청한 적 없는 화면).
+// 이 갈림은 빠른 길의 들어가는 함수와 같다(startQuickPlan — 진로 여정·직업 상세도 같이 쓴다, 2026-12-09 4-3)
 let goingToTemplates = false
 async function goToTemplates() {
   if (goingToTemplates) return
   goingToTemplates = true
   try {
-    const target = targetCareer.value
-    const title = target?.title ?? target?.ref ?? ''
-    const plan = target?.refType === 'jobCode' ? await loadLibraryPlan(target.ref) : null
-    // 예시 진로설계가 있으면 내 진로상황을 먼저 묻는다(2026-11-16) — 거기서 템플릿으로. 건너뛰기도 그 화면에 있다
-    if (plan) router.push('/career-design/situation')
-    else startManualPlan(router, title)
+    await startQuickPlan(router, targetCareer.value)
   } finally {
     goingToTemplates = false
   }
@@ -402,7 +396,11 @@ watch(popupMode, async (mode) => {
   }
 })
 
-onMounted(() => {
+onMounted(async () => {
+  // ◇R(2026-12-09 4-4) — 진행 중인 계획이 있으면 새 계획을 짜지 않게 계획 상세로. 주소로 들어와 끝까지 가면 계획이 둘이 되던 길을 막는다.
+  // 계획을 지운 뒤 오는 길(삭제 안내 화면)은 계획이 이미 없어 지나간다
+  const planId = await activePlanId()
+  if (planId) { await router.replace(planDetailPath(planId)); return }
   // 진로백과에 갔다가 바꾸지 않고 돌아온 경우 복귀 표시를 지운다(남아 있으면 나중에 다른 곳에서 설정할 때 여기로 끌려온다)
   if (sessionStorage.getItem('lh_target_return') === '/career-design') sessionStorage.removeItem('lh_target_return')
   loadTargetCareer()

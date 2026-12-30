@@ -3,9 +3,11 @@
     <CdYellowHeader
       title="얼마나 시간을 낼 수 있어요?"
       subtitle="생활에 맞는 속도를 고르면 타임라인을 채워 드려요"
-      :back-to="prevPath('pace')" :cancel-edit="editing"
+      :back-to="quick ? undefined : prevPath('pace')" back-fallback="/career-design/templates" :cancel-edit="editing"
     />
-    <CdStepIndicator step="pace" />
+    <!-- 빠른 길(이대로 시작하기)이면 '3/3 · 속도', 뒤로 가기는 예시 계획 확인으로(◇D — 온 곳으로 돌아가 ?situation 도 그대로) -->
+    <CdQuickSteps v-if="quick" :no="3" />
+    <CdStepIndicator v-else step="pace" />
 
     <div class="cd-pace__body">
       <!-- 시험 날짜(2026-11-22 시험일 역산 — 정할 것 1) — '합격하면 완료' 걸음이 있을 때만. 비워 둬도 된다. 날짜를 미리 채우지 않는다 -->
@@ -163,7 +165,8 @@
     </div>
 
     <div class="cd-pace__footer">
-      <button type="button" class="cd-pace__cta" :disabled="!draftPlan.projects.length" @click="apply">이 속도로 배치하기</button>
+      <p v-if="startError" class="cd-pace__start-error" role="alert">{{ startError }}</p>
+      <button type="button" class="cd-pace__cta" :disabled="!draftPlan.projects.length || starting" @click="apply">{{ ctaLabel }}</button>
     </div>
   </div>
 </template>
@@ -173,6 +176,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CdYellowHeader from '../components/CdYellowHeader.vue'
 import CdStepIndicator from '../components/CdStepIndicator.vue'
+import CdQuickSteps from '../components/CdQuickSteps.vue'
+import { saveQuickPlan } from '../composables/startQuickPlan'
+import { STARTED_TOAST_SUB, startedToast } from '../lib/quickStart'
+import { showToast } from '@/shared/composables/useAppToast'
 import { useDesignSteps } from '../composables/useDesignSteps'
 import { useCareerDesign } from '../composables/useCareerDesign'
 import { projectWeeks, toDateKey, type ScheduleOptions } from '../composables/usePlanTimeline'
@@ -192,7 +199,12 @@ import AppIcon from '@/shared/components/AppIcon.vue'
 
 const router = useRouter()
 const { prevPath, nextPath, editing } = useDesignSteps() // 이전·다음은 새 계획/수정에 따라 다르다(useDesignSteps)
-const { draftPlan, draftTimeline } = useCareerDesign()
+const { draftPlan, draftTimeline, resetDraftPlan } = useCareerDesign()
+// 빠른 길(예시 계획 '이대로 시작하기', 2026-12-09 4-3 ③) — 배치한 뒤 타임라인·루틴·시작 요일·목표와 기간 화면 없이 저장하고 홈
+const quick = computed(() => !!draftPlan.quick && !editing.value)
+const starting = ref(false)
+const startError = ref('')
+const ctaLabel = computed(() => (!quick.value ? '이 속도로 배치하기' : starting.value ? '시작하는 중이에요…' : '이 속도로 시작하기'))
 
 const CAT_COLOR: Record<ProjectCategory, string> = {
   qualification: '#1DB95A',
@@ -499,7 +511,7 @@ function keyMove(i: number, dir: -1 | 1) {
   nextTick(() => rowEl(id)?.querySelector<HTMLButtonElement>('.cd-pace__order-grip')?.focus())
 }
 
-function apply() {
+function placeTimeline() {
   if (!draftPlan.startDate) draftPlan.startDate = startKey.value
   const hours = hoursOf(selectedKey.value)
   draftPlan.paceKey = selectedKey.value
@@ -513,7 +525,22 @@ function apply() {
   const L = withRoutineLoad(draftPlan.projects, draftPlan.routines)
   draftTimeline.value = stripLoad(buildTimeline(L.projects, budgetHours(hours, L.freeMin), schedOpts.value, examCtx.value), draftPlan.projects)
   draftPlan.timelineManual = false
-  router.push(nextPath('pace'))
+}
+
+async function apply() {
+  if (starting.value) return
+  placeTimeline()
+  if (!quick.value) { router.push(nextPath('pace')); return }
+  // 저장하고 홈 + 알림 한 번(정5). 실패하면 이 화면에 머물고 다시 누를 수 있다 — 다시 누르면 만든 계획에 이어서 보낸다(saveQuickPlan)
+  starting.value = true
+  startError.value = ''
+  const job = draftPlan.targetJob
+  const ok = await saveQuickPlan()
+  starting.value = false
+  if (!ok) { startError.value = '계획을 시작하지 못했어요. 다시 눌러 주세요.'; return }
+  resetDraftPlan()   // 남은 편집 사본이 나중의 계획 수정과 섞이지 않게(◇C) — 달성 화면은 진행 중인 계획을 읽는다
+  await router.replace('/career-achievement')
+  showToast(startedToast(job), 5000, undefined, STARTED_TOAST_SUB)
 }
 </script>
 
@@ -684,6 +711,7 @@ function apply() {
   &__warn { font-size: 12px; color: #B54708; background: #FFF4E5; border-radius: 10px; padding: 10px 12px; line-height: 1.5; }
 
   &__footer { padding: 16px 20px 32px; }
+  &__start-error { margin: 0 0 10px; font-size: 13px; color: #C62828; text-align: center; }
   &__cta {
     width: 100%;
     padding: 18px;
