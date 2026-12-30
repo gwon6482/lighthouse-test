@@ -18,6 +18,8 @@ const envDir = fileURLToPath(new URL('../../', import.meta.url))
 export default defineConfig({
   publicDir,
   envDir,
+  // 테스트 셸인가 — 테스트 날짜(lh_dev_today) 같은 개발 기능을 켠다(2026-12-30 LHT-093, packages/core/src/env.d.ts)
+  define: { __LH_TEST_SHELL__: 'true' },
   plugins: [
     vue(),
     vueJsx(),

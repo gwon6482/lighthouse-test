@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
-import { onMounted, watch } from 'vue'
+import { inject, onMounted, watch } from 'vue'
 import { useAuthStore } from '@/shared/stores/auth'
 import { useAchievementStore } from '@/shared/stores/achievement'
 import { useHardwareBack } from '@/shared/composables/useHardwareBack'
 import BottomNav from '@/shared/components/BottomNav.vue'
 import AppIcon from '@/shared/components/AppIcon.vue'
 import { appToast, appToastAction, runToastAction } from '@/shared/composables/useAppToast'
+import { DEV_DOCK_KEY } from '@/shared/qaSlot'
 
 const authStore = useAuthStore()
 const achievementStore = useAchievementStore()
+// 테스트 셸만 넣는 도구 막대(shared/qaSlot) — 운영 셸에서는 null
+const devDock = inject(DEV_DOCK_KEY, null)
 
 // 안드로이드 하드웨어 백버튼 전역 처리 (R4)
 const { showExitToast } = useHardwareBack()
@@ -31,6 +34,7 @@ watch(() => authStore.user, (u) => {
 <template>
   <RouterView />
   <BottomNav />
+  <component :is="devDock" v-if="devDock" />
 
   <!-- 하드웨어 백버튼: 루트에서 한 번 더 누르면 종료 안내 (R4) -->
   <Transition name="exit-toast">

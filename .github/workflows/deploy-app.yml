@@ -34,6 +34,10 @@ jobs:
         env:
           VITE_API: https://api.lighthouse.career
 
+      # 테스트 셸 전용 도구(QA 막대·테스트 날짜·개발자 워크벤치)가 운영 번들에 실리면 올리기 전에 멈춘다(2026-12-30 LHT-093)
+      - name: Check prod bundle has no test-shell tools
+        run: node scripts/check-prod-bundle.mjs apps/app/dist
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
