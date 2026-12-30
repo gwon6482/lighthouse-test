@@ -43,6 +43,7 @@ const { STORAGE_KEY: ENTRIES_KEY } = await import('@/modules/career-achievement/
 const { STORAGE_KEY: CURRICULUM_KEY } = await import('@/modules/career-achievement/composables/useCurriculumCompletion')
 const { FOCUS_SESSIONS_KEY } = await import('@/modules/career-achievement/lib/focusSession')
 const { AHEAD_PENDING_KEY } = await import('@/modules/career-achievement/lib/pullAhead')
+const { TEST_CARD_CLOSED_KEY } = await import('@/modules/survey/lib/testCard')
 const { JUST_SIGNED_UP_KEY } = await import('../justSignedUp')
 
 const fail = (status: number) => Object.assign(new Error('x'), { response: { status } })
@@ -56,13 +57,14 @@ function seedAccountA() {
   local.m[FOCUS_SESSIONS_KEY] = '{"s":1}'
   local.m[ROUTINE_END_ASKED_KEY] = '["r1"]'
   local.m[AHEAD_PENDING_KEY] = '[]'
+  local.m[TEST_CARD_CLOSED_KEY] = '1'
   local.m.lh_onboarding_v1 = '{"q1":1}'
   local.m.lh_guest_survey = '{"id":"g1"}'
   local.m.lh_token = 'tokenA'
   session.m[ADD_PROJECT_KEY] = '{"active":true,"planId":"planA"}'
   session.m.lh_just_signed_up = '1'
 }
-const ACCOUNT_KEYS = () => [DRAFT_KEY, ACH_KEY, ENTRIES_KEY, CURRICULUM_KEY, FOCUS_SESSIONS_KEY, ROUTINE_END_ASKED_KEY, AHEAD_PENDING_KEY, 'lh_onboarding_v1']
+const ACCOUNT_KEYS = () => [DRAFT_KEY, ACH_KEY, ENTRIES_KEY, CURRICULUM_KEY, FOCUS_SESSIONS_KEY, ROUTINE_END_ASKED_KEY, AHEAD_PENDING_KEY, TEST_CARD_CLOSED_KEY, 'lh_onboarding_v1']
 // 비운 기록 사본은 '{}' 로 다시 적힐 수 있다(각 모듈의 watch) — 내용이 없으면 남지 않은 것으로 본다
 const leftover = () => ACCOUNT_KEYS().filter((k) => local.m[k] !== undefined && local.m[k] !== '{}' && local.m[k] !== '[]')
 
@@ -76,7 +78,7 @@ describe('accountScope — 계정에 딸린 기기 사본', () => {
 
   it('지우는 열쇠 목록이 각 모듈의 열쇠와 같다', () => {
     expect([...scope.ACCOUNT_LOCAL_KEYS].sort()).toEqual(
-      [DRAFT_KEY, ACH_KEY, ENTRIES_KEY, CURRICULUM_KEY, FOCUS_SESSIONS_KEY, ROUTINE_END_ASKED_KEY, AHEAD_PENDING_KEY].sort(),
+      [DRAFT_KEY, ACH_KEY, ENTRIES_KEY, CURRICULUM_KEY, FOCUS_SESSIONS_KEY, ROUTINE_END_ASKED_KEY, AHEAD_PENDING_KEY, TEST_CARD_CLOSED_KEY].sort(),
     )
     expect(scope.ACCOUNT_SESSION_KEYS).toEqual([ADD_PROJECT_KEY, JUST_SIGNED_UP_KEY])
   })

@@ -192,6 +192,9 @@
         <button v-else type="button" class="ah-today__free" @click="startFree"><AppIcon name="ui-duration" /> 바로 집중하기</button>
       </section>
 
+      <!-- 나를 알아보기(정2·8, 2026-12-30) — 검사를 안 한 사람에게 오늘 할 일 바로 아래. 닫으면 그 기기에서 다시 안 뜬다 -->
+      <HomeTestCard v-if="phase === 'running'" />
+
       <!-- 이번 주 기록 재기(2026-11-21 루틴 리뉴얼) — 기준 넘기·실력 올리기 루틴의 주 1회 기록. 매일 분량은 루틴, 재기는 여기 -->
       <section v-if="phase === 'running' && measureDue.length" class="ah-sec ah-measure" aria-label="이번 주 기록 재기">
         <RoutineMeasureCard
@@ -352,6 +355,7 @@ import RestDayFooter from '../components/RestDayFooter.vue'
 import { useRestDay } from '../composables/useRestDay'
 import { REST_COPY } from '../lib/restCopy'
 import TaskMenuSheet from '../components/TaskMenuSheet.vue'
+import HomeTestCard from '../components/HomeTestCard.vue'
 
 const router = useRouter()
 const goRoadmap = () => router.push({ name: 'Career Achievement Roadmap' })

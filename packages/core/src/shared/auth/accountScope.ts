@@ -29,6 +29,7 @@ export const ACCOUNT_LOCAL_KEYS = [
   'lh_focus_sessions_v1',      // 멈춘 집중 — lib/focusSession
   'lh_routine_end_asked',      // 끝난 루틴을 물었는지(루틴 id) — usePlanBoard
   'lh_ahead_pending_v1',       // 미리 하기 옮기기 실패분 — lib/pullAhead
+  'lh_test_card_closed',       // 홈 '나를 알아보기' 카드를 닫음(정8) — survey/lib/testCard
 ] as const
 // 이 탭에만 둔 것 — 홈에서 새 프로젝트 시작하기 흐름(planId) — career-achievement/useAddProject
 //   · 가입 직후 표시(정18 권유를 첫 화면에서만) — shared/auth/justSignedUp
