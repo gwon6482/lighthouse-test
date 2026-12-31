@@ -5,7 +5,7 @@ import type { HintReason } from './startHint'
 
 export const JOURNEY_COPY = {
   badge: '진로 여정 시작',
-  sub: '지금 나에게 맞는 곳부터 시작해요.',
+  sub: '어디서 시작해도 괜찮아요.',
   pick: '여기부터 해 보면 어때요',
   reasonFrom: '가입할 때 고른 답을 보고 권해요',
   step1: { title: '자기이해', who: '나를 알고, 어울리는 직업을 찾아보고 싶다면', tag: '검사 약 20분' },
