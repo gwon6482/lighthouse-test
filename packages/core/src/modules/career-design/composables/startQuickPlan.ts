@@ -17,6 +17,8 @@ import { loadLibraryPlan } from './useHelperExamples'
 import { startManualPlan } from './startManualPlan'
 
 export const SITUATION_PATH = '/career-design/situation'
+/** 직업 상세에서 목표를 정한 뒤 돌아갈 곳(여정 '/main/before' · 진로설계 '/career-design') — 계정 사본 목록에도 있다(accountScope) */
+export const TARGET_RETURN_KEY = 'lh_target_return'
 export const planDetailPath = (planId: string) => `/career-design/plan/${planId}`
 
 export type QuickEntry = 'hasPlan' | 'situation' | 'manual' | 'noTarget'
@@ -57,12 +59,37 @@ async function activate(planId: string): Promise<boolean> {
   }
 }
 
-/** 빠른 길 저장 — 만들기 → (다시 누른 때) 타임라인·시작 요일 → 첫 주 일정 → 진행 중으로 → 홈이 다시 읽게. 하나라도 실패하면 false */
+/**
+ * 다시 누른 때 — 앞 시도에서 계획은 만들어졌지만 그 뒤가 실패했을 수 있다. 서버 계획을 다시 읽어 빠진 것만 보낸다.
+ *   프로젝트: 일괄 저장은 한 요청이라 서버에 0개면 통째로 다시(앱이 만든 id 그대로라 타임라인 연결이 유지된다)
+ *   루틴: 저장되면 서버 id 로 바뀌므로, 서버에 없는 id 만 다시
+ * 못 읽거나 하나라도 실패하면 false — 프로젝트 없는 계획을 진행 중으로 바꾸지 않는다(코드 리뷰 12-31 높음)
+ */
+async function resendMissing(planId: string): Promise<boolean> {
+  const { draftPlan, syncProjectsBulk, syncAddRoutine } = useCareerDesign()
+  try {
+    const { data } = await req.get(`/api/career-plan/${planId}`)
+    const server = data?.plan
+    if (!server) return false
+    const serverProjects: unknown[] = Array.isArray(server.projects) ? server.projects : []
+    if (draftPlan.projects.length > 0 && serverProjects.length === 0 && !(await syncProjectsBulk())) return false
+    const serverRoutineIds = new Set((Array.isArray(server.routines) ? server.routines : []).map((r: { id?: string }) => r?.id))
+    for (const r of draftPlan.routines) {
+      if (!serverRoutineIds.has(r.id) && !(await syncAddRoutine(r))) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 빠른 길 저장 — 만들기 → (다시 누른 때) 빠진 프로젝트·루틴·타임라인·시작 요일 → 첫 주 일정 → 진행 중으로 → 홈이 다시 읽게. 하나라도 실패하면 false */
 export async function saveQuickPlan(): Promise<boolean> {
   const { draftPlan, draftTimeline, finalizePlan, syncTimeline, syncPlanReviewDay } = useCareerDesign()
   const existed = !!draftPlan.planId
   if (!(await finalizePlan())) return false
   if (existed) {
+    if (!draftPlan.planId || !(await resendMissing(draftPlan.planId))) return false
     if (!(await syncTimeline())) return false
     if (draftPlan.reviewDay && !(await syncPlanReviewDay())) return false
   }
@@ -77,6 +104,8 @@ export async function saveQuickPlan(): Promise<boolean> {
     ).catch(() => null)
   }
   if (!(await activate(planId))) return false
+  // 여정·진로설계에서 온 복귀 표시는 여기서 끝난다 — 남으면 나중에 직업 상세의 목표 정하기가 여정 갈래로 잘못 간다(코드 리뷰 12-31)
+  try { sessionStorage.removeItem(TARGET_RETURN_KEY) } catch { /* 없음 */ }
   await useAchievementStore().loadActivePlan(true).catch(() => {})
   return true
 }

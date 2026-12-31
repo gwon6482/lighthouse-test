@@ -6,16 +6,20 @@ const calls: { m: string; url: string; body?: any }[] = []
 let failOnce: string | null = null   // 이 주소의 다음 요청 하나를 실패시킨다
 let failActive = false   // 진행 중으로 바꾸는 요청을 실패시킨다
 let activePlans: { planId: string; status: string }[] = []
+// 서버에 실제로 저장된 것 — 실패한 요청은 남지 않는다(다시 누를 때 빠진 것만 보내는지 본다)
+let server: { projects: any[]; routines: { id: string }[] } = { projects: [], routines: [] }
 vi.mock('@/shared/api', () => {
   const rec = (m: string) => async (url: string, body?: any) => {
     calls.push({ m, url, body })
     if (failOnce && url.endsWith(failOnce)) { failOnce = null; throw new Error('network') }
     if (failActive && m === 'put' && body?.status === 'active') throw new Error('network')
     if (m === 'get' && url === '/api/career-plan') return { data: { plans: activePlans } }
-    if (m === 'get' && url.startsWith('/api/career-plan/')) return { data: { plan: { planId: url.split('/').pop(), status: 'active', projects: [], routines: [], timeline: [] } } }
+    if (m === 'get' && url.startsWith('/api/career-plan/')) return { data: { plan: { planId: url.split('/').pop(), status: 'active', projects: server.projects, routines: server.routines, timeline: [] } } }
     if (m === 'get') return { data: { records: [], entries: [], items: [], schedules: [] } }
     if (m === 'post' && url === '/api/career-plan') return { data: { plan: { planId: 'NEW1' } } }
     if (m === 'post' && url.includes('/weekly-schedule')) return { data: { schedule: null } }
+    if (m === 'post' && url.endsWith('/projects/bulk')) { server.projects = body.projects; return { data: {} } }
+    if (m === 'post' && url.endsWith('/routines')) { const r = { id: `SR${server.routines.length + 1}` }; server.routines.push(r); return { data: { routine: r } } }
     return { data: {} }
   }
   return { req: { get: rec('get'), post: rec('post'), put: rec('put'), delete: rec('delete') } }
@@ -48,6 +52,7 @@ beforeEach(() => {
   failOnce = null
   failActive = false
   activePlans = []
+  server = { projects: [], routines: [] }
   router.push.mockClear()
   libPlan.mockReset()
 })
@@ -105,6 +110,43 @@ describe('saveQuickPlan — 저장', () => {
     expect(calls.filter((c) => c.m === 'post' && c.url === '/api/career-plan')).toHaveLength(0) // 계획을 둘 만들지 않는다
     expect(calls.some((c) => c.m === 'put' && c.url === '/api/career-plan/NEW1/timeline')).toBe(true)
     expect(calls.some((c) => c.m === 'put' && c.body?.status === 'active')).toBe(true)
+  })
+
+  it('프로젝트 일괄 저장만 실패한 뒤 다시 누르면 프로젝트를 다시 보내고 진행 중으로(프로젝트 없는 계획을 시작하지 않는다)', async () => {
+    fillQuickDraft()
+    failOnce = '/projects/bulk'
+    expect(await saveQuickPlan()).toBe(false)
+    expect(calls.some((c) => c.body?.status === 'active')).toBe(false)
+    calls.length = 0
+    expect(await saveQuickPlan()).toBe(true)
+    expect(calls.filter((c) => c.m === 'post' && c.url === '/api/career-plan')).toHaveLength(0)
+    const bulk = calls.filter((c) => c.m === 'post' && c.url === '/api/career-plan/NEW1/projects/bulk')
+    expect(bulk).toHaveLength(1)
+    expect(bulk[0]?.body.projects.map((p: any) => p.id)).toEqual(['a'])
+    expect(server.projects).toHaveLength(1)
+    expect(calls.some((c) => c.m === 'put' && c.body?.status === 'active')).toBe(true)
+  })
+
+  it('다시 눌러도 프로젝트 일괄 저장이 또 실패하면 false — 진행 중으로 바꾸지 않는다', async () => {
+    fillQuickDraft()
+    failOnce = '/projects/bulk'
+    expect(await saveQuickPlan()).toBe(false)
+    failOnce = '/projects/bulk'
+    expect(await saveQuickPlan()).toBe(false)
+    expect(calls.some((c) => c.body?.status === 'active')).toBe(false)
+  })
+
+  it('다시 누를 때 이미 저장된 프로젝트·루틴은 다시 보내지 않고, 못 간 루틴만 보낸다', async () => {
+    fillQuickDraft()
+    const { draftPlan } = useCareerDesign()
+    draftPlan.routines = [{ id: 'lr1', name: '단어 30개', days: ['월'] } as any, { id: 'lr2', name: '문제 풀기', days: ['화'] } as any]
+    failOnce = '/timeline'
+    expect(await saveQuickPlan()).toBe(false)   // 루틴 둘은 저장(SR1·SR2 로 바뀜), 타임라인 실패
+    const routinePosts = calls.filter((c) => c.m === 'post' && c.url.endsWith('/routines')).length
+    expect(routinePosts).toBe(2)
+    calls.length = 0
+    expect(await saveQuickPlan()).toBe(true)
+    expect(calls.filter((c) => c.m === 'post' && (c.url.endsWith('/routines') || c.url.endsWith('/projects/bulk')))).toHaveLength(0)
   })
 
   it('진행 중으로 바꾸기가 실패하면 false', async () => {

@@ -33,7 +33,8 @@ export const ACCOUNT_LOCAL_KEYS = [
 ] as const
 // 이 탭에만 둔 것 — 홈에서 새 프로젝트 시작하기 흐름(planId) — career-achievement/useAddProject
 //   · 가입 직후 표시(정18 권유를 첫 화면에서만) — shared/auth/justSignedUp
-export const ACCOUNT_SESSION_KEYS = ['lh_add_project_v1', 'lh_just_signed_up'] as const
+//   · 직업 상세에서 목표를 정한 뒤 돌아갈 곳(여정·진로설계) — career-design/startQuickPlan TARGET_RETURN_KEY. 남으면 다른 계정의 setFrom 이 'journey' 로 찍힌다
+export const ACCOUNT_SESSION_KEYS = ['lh_add_project_v1', 'lh_just_signed_up', 'lh_target_return'] as const
 // 더는 쓰지 않는 사본 — 보이면 지운다(앱을 열 때 한 번 + 계정이 바뀔 때). 가입 답 Q1~Q3 의 정본은 서버(User.onboarding)
 export const RETIRED_LOCAL_KEYS = ['lh_onboarding_v1'] as const
 

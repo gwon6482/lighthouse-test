@@ -45,6 +45,7 @@ const { FOCUS_SESSIONS_KEY } = await import('@/modules/career-achievement/lib/fo
 const { AHEAD_PENDING_KEY } = await import('@/modules/career-achievement/lib/pullAhead')
 const { TEST_CARD_CLOSED_KEY } = await import('@/modules/survey/lib/testCard')
 const { JUST_SIGNED_UP_KEY } = await import('../justSignedUp')
+const { TARGET_RETURN_KEY } = await import('@/modules/career-design/composables/startQuickPlan')
 
 const fail = (status: number) => Object.assign(new Error('x'), { response: { status } })
 
@@ -63,6 +64,7 @@ function seedAccountA() {
   local.m.lh_token = 'tokenA'
   session.m[ADD_PROJECT_KEY] = '{"active":true,"planId":"planA"}'
   session.m.lh_just_signed_up = '1'
+  session.m[TARGET_RETURN_KEY] = '/main/before'
 }
 const ACCOUNT_KEYS = () => [DRAFT_KEY, ACH_KEY, ENTRIES_KEY, CURRICULUM_KEY, FOCUS_SESSIONS_KEY, ROUTINE_END_ASKED_KEY, AHEAD_PENDING_KEY, TEST_CARD_CLOSED_KEY, 'lh_onboarding_v1']
 // 비운 기록 사본은 '{}' 로 다시 적힐 수 있다(각 모듈의 watch) — 내용이 없으면 남지 않은 것으로 본다
@@ -80,7 +82,7 @@ describe('accountScope — 계정에 딸린 기기 사본', () => {
     expect([...scope.ACCOUNT_LOCAL_KEYS].sort()).toEqual(
       [DRAFT_KEY, ACH_KEY, ENTRIES_KEY, CURRICULUM_KEY, FOCUS_SESSIONS_KEY, ROUTINE_END_ASKED_KEY, AHEAD_PENDING_KEY, TEST_CARD_CLOSED_KEY].sort(),
     )
-    expect(scope.ACCOUNT_SESSION_KEYS).toEqual([ADD_PROJECT_KEY, JUST_SIGNED_UP_KEY])
+    expect(scope.ACCOUNT_SESSION_KEYS).toEqual([ADD_PROJECT_KEY, JUST_SIGNED_UP_KEY, TARGET_RETURN_KEY])
   })
 
   it('앱을 열 때 쓰지 않는 가입 답 사본(lh_onboarding_v1)을 지운다', () => {
@@ -97,6 +99,7 @@ describe('accountScope — 계정에 딸린 기기 사본', () => {
     expect(local.m.lh_token).toBe('tokenA')
     expect(JSON.parse(session.m[ADD_PROJECT_KEY] ?? '{}').planId ?? '').toBe('')
     expect(session.m.lh_just_signed_up).toBeUndefined() // 가입 직후 표시도 계정이 바뀌면 지운다(◇O)
+    expect(session.m[TARGET_RETURN_KEY]).toBeUndefined() // 여정 복귀 표시도 — 다른 계정의 setFrom 이 'journey' 로 찍히지 않게
   })
 
   it('메모리의 편집 사본·계획 목록·주간 일정·새 프로젝트 흐름도 비운다', async () => {

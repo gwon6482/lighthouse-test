@@ -215,12 +215,24 @@ export function useCareerDesign() {
         draftPlan.planId = res.data.plan.planId
 
         // 복사된 프로젝트가 있으면 일괄 동기화 (붙여넣기 플로우)
-        if (draftPlan.projects.length > 0) {
-          await req.post(`/api/career-plan/${draftPlan.planId}/projects/bulk`, {
-            projects: draftPlan.projects
-          })
-        }
+        await postProjectsBulk()
       }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function postProjectsBulk(): Promise<void> {
+    if (draftPlan.projects.length === 0) return
+    await req.post(`/api/career-plan/${draftPlan.planId}/projects/bulk`, { projects: draftPlan.projects })
+  }
+
+  // 만든 계획에 프로젝트를 한꺼번에 다시 보낸다 — 계획은 만들어졌는데 일괄 저장만 실패한 뒤 다시 누를 때(빠른 길 saveQuickPlan)
+  async function syncProjectsBulk(): Promise<boolean> {
+    if (!draftPlan.planId) return false
+    try {
+      await postProjectsBulk()
       return true
     } catch {
       return false
@@ -503,6 +515,7 @@ export function useCareerDesign() {
     resetDraftProject,
     resetDraftRoutine,
     syncPlanStep1,
+    syncProjectsBulk,
     finalizePlan,
     syncAddProject,
     syncUpdateProject,

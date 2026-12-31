@@ -119,7 +119,7 @@ import { josaEulReul, josaRo } from '../lib/preparation'
 import ConfirmSheet from '@/shared/components/ConfirmSheet.vue'
 import { showToast } from '@/shared/composables/useAppToast'
 import { useAchievementStore } from '@/shared/stores/achievement'
-import { activePlanId, planDetailPath, startQuickPlan } from '@/modules/career-design/composables/startQuickPlan'
+import { activePlanId, planDetailPath, startQuickPlan, TARGET_RETURN_KEY } from '@/modules/career-design/composables/startQuickPlan'
 import { rememberReturnJob, RETURNED_STATE } from '@/shared/auth/returnJob'
 import JobDetailHeader from '../components/page/job-detail/JobDetailHeader.vue'
 import JobDetailTabs from '../components/page/job-detail/JobDetailTabs.vue'
@@ -219,7 +219,6 @@ const showSetTargetBtn = computed(() =>
 //   진로설계 [변경]에서 왔으면 → 정하고 그 화면으로(예전 그대로)
 //   진로 여정에서 왔으면 → 정하고 바로 빠른 길(내 진로상황)
 //   그 밖 → 그 자리에 두고 알림. 계획이 없으면 '오늘 할 일 만들기', 있으면 바꿔도 계획은 그대로라고 밝히고 '새 목표로 계획 다시 짜기 ›'
-const TARGET_RETURN_KEY = 'lh_target_return'
 const changeOpen = ref(false)
 const changePlanJob = ref('')      // 확인 판에 보일 지금 계획의 직업 — 계획이 없으면 ''
 const changePlanId = ref<string | null>(null)
@@ -254,7 +253,7 @@ function flashDone() {
 async function handleSetTarget() {
   const job = selectedJob.value
   if (!job || settingTarget.value) return
-  const returnTo = sessionStorage.getItem(TARGET_RETURN_KEY)
+  let returnTo = sessionStorage.getItem(TARGET_RETURN_KEY)
   const prev = currentTarget.value ? (currentTarget.value.title ?? currentTarget.value.ref) : ''
 
   if (returnTo === '/career-design') {
@@ -264,6 +263,11 @@ async function handleSetTarget() {
     sessionStorage.removeItem(TARGET_RETURN_KEY)
     router.push(returnTo)
     return
+  }
+  // 여정 표시가 남았는데 이미 진행 중인 계획이 있다 — 여정은 끝났다. 표시를 지우고 일반 갈래로(확인 판 · 계획 그대로 알림)
+  if (returnTo === '/main/before' && await activePlanId()) {
+    sessionStorage.removeItem(TARGET_RETURN_KEY)
+    returnTo = null
   }
   if (returnTo === '/main/before') {
     const next = await saveTarget('journey')
